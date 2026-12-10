@@ -1,0 +1,63 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createLoginUi } = require('../login-ui');
+const { collectCredentials } = require('../credentials');
+
+test('browser login handles ID and hidden hash, does not expose values, rejects stale submissions', async () => {
+  const ui = await createLoginUi(18790);
+  const base = 'http://127.0.0.1:18790';
+  try {
+    const page = await fetch(base);
+    assert.equal(page.status, 200);
+    const token = (await page.text()).match(/name="radar-token" content="([a-f0-9]+)"/)[1];
+    const headers = { 'X-Radar-Token': token, 'Content-Type': 'application/json' };
+    const state = async () => (await (await fetch(base + '/api/state', { headers })).json());
+    const submit = (id, value) => fetch(base + '/api/answer', { method: 'POST', headers, body: JSON.stringify({ id, value }) });
+    assert.equal((await fetch(base + '/api/state')).status, 403);
+    assert.equal((await fetch(base + '/api/state', { headers: { ...headers, Origin: 'https://evil.example' } })).status, 403);
+    const credentials = collectCredentials((...args) => ui.ask(...args), message => ui.report(message));
+    let current = await state();
+    assert.match(current.step.label, /API ID/);
+    assert.equal(current.step.hidden, false);
+    assert.equal((await submit(current.step.id, '')).status, 400);
+    assert.equal((await submit(current.step.id, '12345')).status, 200);
+    const oldId = current.step.id;
+    current = await state();
+    assert.match(current.step.label, /API hash/);
+    assert.equal(current.step.hidden, true);
+    assert.equal((await submit(oldId, 'value')).status, 409);
+    const hash = 'a'.repeat(32);
+    assert.equal((await submit(current.step.id, hash)).status, 200);
+    assert.deepEqual(await credentials, { apiId: 12345, apiHash: hash });
+    assert.equal(JSON.stringify(await state()).includes(hash), false);
+    const code = ui.ask('Код входа Telegram:', true);
+    current = await state();
+    assert.equal((await submit(current.step.id, '123456')).status, 200);
+    assert.equal(await code, '123456');
+    assert.equal(JSON.stringify(await state()).includes('123456'), false);
+    const method = ui.chooseMethod();
+    current = await state();
+    assert.equal(current.step.kind, 'method');
+    assert.equal((await submit(current.step.id, 'unsupported')).status, 400);
+    assert.equal((await submit(current.step.id, 'qr')).status, 200);
+    assert.equal(await method, 'qr');
+    ui.showQr('data:image/png;base64,c3ludGhldGlj', Math.floor(Date.now() / 1000) + 30);
+    current = await state();
+    assert.equal(current.status, 'qr');
+    assert.ok(current.qr.image.startsWith('data:image/png;base64,'));
+    const password = ui.ask('Пароль двухэтапной проверки:', true);
+    current = await state();
+    assert.equal(current.qr, null);
+    assert.equal(current.step.hidden, true);
+    // A late QR render must not replace the password prompt.
+    ui.showQr('data:image/png;base64,c3ludGhldGlj', Math.floor(Date.now() / 1000) + 30);
+    assert.equal((await state()).qr, null);
+    assert.equal((await submit(current.step.id, 'synthetic-password')).status, 200);
+    assert.equal(await password, 'synthetic-password');
+    ui.finish('http://127.0.0.1:8787');
+    current = await state();
+    assert.equal(current.status, 'ready');
+    assert.equal(current.appUrl, 'http://127.0.0.1:8787');
+    assert.equal(current.step, null);
+  } finally { await ui.close(); }
+});

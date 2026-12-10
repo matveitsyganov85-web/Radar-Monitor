@@ -1,0 +1,19 @@
+{
+  "name": "radar-monitor-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Локальный поиск объявлений о продаже Telegram-подарков",
+  "scripts": {
+    "start": "node launcher.js",
+    "remote": "node launcher.js --remote",
+    "demo": "node server.js --demo",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "teleproto": "1.236.0"
+  }
+}

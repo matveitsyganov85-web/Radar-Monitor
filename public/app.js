@@ -1,0 +1,130 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const token = document.querySelector('meta[name="radar-token"]').content;
+let kind = 'history';
+let state;
+let selected = new Set(JSON.parse(localStorage.getItem('radar-chats') || '[]'));
+let visible = 100;
+let renderedFingerprint = '';
+let renderVersion = 0;
+let pending = false;
+let clearing = false;
+function showError(message) { $('error').textContent = message || ''; $('error').classList.toggle('hidden', !message); }
+async function api(url, body) {
+  const res = await fetch('/api/' + url, { method: body === undefined ? 'GET' : 'POST',
+    headers: { 'X-Radar-Token': token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || 'Ошибка запроса.');
+  return result;
+}
+function node(tag, text, className) { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; }
+function localDate(date) { return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+function period(hours) { const now = new Date(); $('to').value = localDate(now); $('from').value = localDate(new Date(now - hours * 3600000)); }
+function saveSelected() { localStorage.setItem('radar-chats', JSON.stringify([...selected])); $('selected-count').textContent = `${selected.size} выбрано`; }
+function filteredChats() { const query = $('chat-filter').value.toLowerCase(); return (state?.chats || []).filter(chat => chat.title.toLowerCase().includes(query)); }
+function renderChats() {
+  $('chats').replaceChildren();
+  for (const chat of filteredChats()) {
+    const label = node('label', undefined, 'chat');
+    const input = node('input'); input.type = 'checkbox'; input.checked = selected.has(chat.id);
+    input.addEventListener('change', () => { input.checked ? selected.add(chat.id) : selected.delete(chat.id); saveSelected(); });
+    label.append(input, node('span', chat.title)); $('chats').append(label);
+  }
+  if (!$('chats').children.length) $('chats').append(node('p', 'Нет подходящих групп и каналов.', 'hint'));
+  saveSelected();
+}
+function setKind(value) {
+  kind = value;
+  $('history-tab').classList.toggle('active', kind === 'history'); $('live-tab').classList.toggle('active', kind === 'live');
+  $('history-fields').classList.toggle('hidden', kind !== 'history'); $('live-fields').classList.toggle('hidden', kind !== 'live');
+  $('start').textContent = kind === 'history' ? 'Искать за период' : 'Начать поиск';
+}
+function safeLink(url, label, className) {
+  const link = node('a', label, className);
+  if (!/^https:\/\/t\.me\//.test(url)) return link;
+  link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; return link;
+}
+function createResultCard(item) {
+    const card = node('article', undefined, 'panel result');
+    const top = node('div', undefined, 'result-top');
+    top.append(node('strong', item.chat), node('time', new Date(item.date).toLocaleString('ru-RU')));
+    card.append(top, node('div', item.reason, 'reason'), node('p', item.text));
+    const gifts = node('div', undefined, 'gift-links');
+    for (const url of item.links) gifts.append(safeLink(url, url.split('/').pop()));
+    card.append(gifts);
+    if (item.url) card.append(safeLink(item.url, 'Открыть сообщение ↗'));
+    else card.append(node('small', 'Для этой группы прямая ссылка на сообщение недоступна.', 'dim'));
+    return card;
+}
+async function renderResults() {
+  const version = ++renderVersion;
+  const items = [];
+  let total = 0;
+  for (let offset = 0; offset < visible; offset += 100) {
+    const result = await api(`results?offset=${offset}`);
+    if (version !== renderVersion || clearing) return;
+    items.push(...result.results); total = result.total;
+    if (items.length >= total) break;
+  }
+  const fingerprint = JSON.stringify(items.map(item => item.key));
+  $('count').textContent = total;
+  $('more').classList.toggle('hidden', items.length >= total);
+  if (renderedFingerprint === fingerprint) return;
+  renderedFingerprint = fingerprint;
+  RadarResults.update($('results'), items, createResultCard, 'Выбери чаты и запусти поиск. Здесь появятся найденные объявления.');
+}
+async function refresh() {
+  const next = await api('state');
+  const initial = !state;
+  state = next;
+  if (initial) { selected = new Set([...selected].filter(id => state.chats.some(chat => chat.id === id))); renderChats(); }
+  $('demo').classList.toggle('hidden', !state.demo);
+  $('connection').textContent = state.demo ? 'Демонстрация' : state.connected ? 'Telegram подключён' : 'Нет связи с Telegram';
+  const job = state.job;
+  const busy = job && ['running', 'stopping'].includes(job.status);
+  $('start').disabled = !!busy || pending || !state.connected;
+  $('stop').disabled = !busy || job.status === 'stopping'; $('clear').disabled = clearing;
+  const statuses = { running: 'Поиск идёт', stopping: 'Останавливаю…', stopped: 'Поиск остановлен', done: 'Поиск завершён', partial: 'Завершён с ограничениями', error: 'Поиск прерван' };
+  $('status').textContent = job ? statuses[job.status] : 'Готов к поиску';
+  $('scanned').textContent = (job?.scanned || 0).toLocaleString('ru-RU'); $('found').textContent = job?.found || 0;
+  $('current').textContent = job?.kind === 'live' && busy ? `До ${new Date(job.endsAt).toLocaleTimeString('ru-RU')}` : job?.currentChat ? `${job.completedChats}/${job.totalChats} чатов · ${job.currentChat}` : '';
+  $('warnings').replaceChildren(...(job?.warnings || []).map(text => node('li', text)));
+  await renderResults();
+}
+async function act(fn) { showError(''); try { await fn(); await refresh(); } catch (error) { showError(error.message); } }
+$('history-tab').onclick = () => setKind('history'); $('live-tab').onclick = () => setKind('live');
+$('chat-filter').oninput = renderChats;
+$('select-all').onclick = () => { filteredChats().forEach(chat => selected.add(chat.id)); renderChats(); };
+$('select-none').onclick = () => { selected.clear(); renderChats(); };
+document.querySelectorAll('[data-hours]').forEach(button => button.onclick = () => {
+  period(Number(button.dataset.hours)); document.querySelectorAll('[data-hours]').forEach(b => b.classList.toggle('active', b === button));
+});
+['from', 'to'].forEach(id => $(id).oninput = () => document.querySelectorAll('[data-hours]').forEach(b => b.classList.remove('active')));
+$('start').onclick = () => act(async () => {
+  pending = true; $('start').disabled = true;
+  try { await api('start', { kind, chatIds: [...selected], mode: $('mode').value,
+    from: new Date($('from').value).getTime(), to: new Date($('to').value).getTime() + 59999, minutes: Number($('minutes').value),
+    maxPerChat: Number($('limit').value), keywords: $('keywords').value.split(',').map(s => s.trim()).filter(Boolean) }); }
+  finally { pending = false; $('start').disabled = false; }
+});
+$('stop').onclick = () => act(() => api('stop', {}));
+$('clear').onclick = async () => {
+  if (clearing) return;
+  clearing = true; $('clear').disabled = true; $('clear').textContent = 'Очищаю…';
+  ++renderVersion; showError('');
+  try {
+    await api('clear', {});
+    visible = 100; renderedFingerprint = ''; ++renderVersion;
+    $('count').textContent = '0'; $('found').textContent = '0'; $('more').classList.add('hidden');
+    RadarResults.update($('results'), [], createResultCard, 'Пока нет найденных сообщений.');
+  } catch (error) { showError(error.message); }
+  finally { clearing = false; $('clear').disabled = false; $('clear').textContent = 'Очистить'; }
+  try { await refresh(); } catch (error) { showError(error.message); }
+};
+$('more').onclick = () => act(async () => { visible += 100; });
+period(24);
+async function poll() {
+  try { await refresh(); } catch { $('connection').textContent = 'Программа недоступна'; $('start').disabled = true; showError('Проверь, что окно Radar на ноутбуке открыто.'); }
+  setTimeout(poll, 2500);
+}
+poll();

@@ -1,0 +1,141 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { matchMessage, extractGiftLinks, messageLink, matchSavedResult, MAX_MESSAGE_LENGTH } = require('../filter');
+
+test('links: plain, hidden, mixed case and deduplication', () => {
+  assert.deepEqual(extractGiftLinks({ message: 't.me/nft/BigYear-26697 и https://T.ME/nft/bigyear-26697',
+    entities: [{ url: 'https://t.me/nft/MirageLamp-17417' }] }), ['https://t.me/nft/bigyear-26697', 'https://t.me/nft/MirageLamp-17417']);
+});
+test('sale announcements without links, including user wording', () => {
+  for (const text of ['Продам NFT подарки с профиля', 'Продаю подарки из своего профиля', 'продам гифты с профиля']) {
+    assert.ok(matchMessage({ message: text }, { mode: 'sale' }), text);
+  }
+  assert.equal(matchMessage({ message: 'Продам ноутбук' }, { mode: 'sale' }), null);
+  assert.equal(matchMessage({ message: 'Куплю NFT подарки' }, { mode: 'sale' }), null);
+  assert.equal(matchMessage({ message: 'Подарок уже продан' }, { mode: 'sale' }), null);
+});
+test('sale-only mode excludes links without sale, mixed keeps them', () => {
+  const message = { message: 't.me/nft/FreshSocks-60191' };
+  assert.equal(matchMessage(message, { mode: 'sale' }), null);
+  assert.ok(matchMessage(message, { mode: 'mixed' }));
+  assert.ok(matchMessage(message, { mode: 'links' }));
+});
+test('extra words use OR and include hidden gift URL', () => {
+  const message = { message: 'Продам подарок', entities: [{ url: 'https://t.me/nft/BigYear-26697' }] };
+  assert.ok(matchMessage(message, { keywords: ['PEPE', 'bigyear'] }));
+  assert.equal(matchMessage(message, { keywords: ['Pepe'] }), null);
+});
+test('links for public channels, private supergroups, basic groups', () => {
+  assert.equal(messageLink({ id: '-100123', username: 'testchat' }, 12), 'https://t.me/testchat/12');
+  assert.equal(messageLink({ id: '-100123' }, 12), 'https://t.me/c/123/12');
+  assert.equal(messageLink({ id: '-123' }, 12), null);
+});
+
+test('excludes the supplied services ad, even when it contains a gift link', () => {
+  const text = `• @Dilorov — TG Services📈
+• 📱 ТГ-аккаунты: США, РФ и др.
+• ⭐️ Звезды & 🎁 Подарки: по 1.5₽
+• 👽 Крипта & NFT: скупка/продажа
+• Связь: @Dilorov/@DilorovSpam_bot
+ВСЕ ПОДРОБНОСТИ В КАНАЛЕ В ПРОФИЛЕ`;
+  for (const mode of ['sale', 'mixed', 'links']) {
+    assert.equal(matchMessage({ message: text }, { mode }), null);
+    assert.equal(matchMessage({ message: text + '\nhttps://t.me/nft/BigYear-26697' }, { mode }), null);
+  }
+});
+
+test('excludes supplied bulk buying, usernames and purchase bonus promotion', () => {
+  const text = `⚡Продам NFT подарки, цена указана на фото!
+⚡ Куплю любые ваши NFT подарки чуть ниже флора.
+⚡Иду только гарантов чата, а так же имею репутацию 900+ отзывов, могу продать за крипту.
+Всех жду в лс @tryyyxis
+•Куплю нфт юзы по 600₽ (много) с большими ставками дороже!
+•За каждую (покупку/продажу ) дарю мишку! 🧸`;
+  assert.equal(matchMessage({ message: text }), null);
+});
+
+test('long listings are excluded and short generic no-link offers no longer qualify', () => {
+  const text = 'Продам NFT подарки, цена указана на фото!\n'
+    + 'Иду через гаранта чата, имею репутацию 900+ отзывов. Связь @seller.\n'
+    + Array.from({ length: 60 }, (_, i) => `BigYear #${i + 1} — 50 GRAM, торг уместен.`).join('\n');
+  assert.ok(text.length > 2000);
+  assert.equal(matchMessage({ message: text }, { mode: 'sale' }), null);
+  assert.equal(matchMessage({ message: 'Продам подарки с профиля. Куплю любые ваши подарки ниже флора.' }), null);
+});
+
+
+test('only short linked sales, bare gift links or explicit gift profile sales qualify', () => {
+  for (const text of [
+    'продам кепку https://t.me/nft/DurovsCap-3510',
+    'Продаю https://t.me/nft/BigYear-26697 за 50 GRAM. Писать @seller',
+    'https://t.me/nft/BigYear-26697',
+    '🎁 https://t.me/nft/BigYear-26697',
+    'Продаю все подарки с профиля, цена договорная. @seller'
+  ]) assert.ok(matchMessage({ message: text }), text);
+  for (const text of [
+    'Продам подарки, цена на фото',
+    'Подарок продаётся за 50 GRAM',
+    'Посмотри https://t.me/nft/BigYear-26697',
+    'Куплю https://t.me/nft/BigYear-26697',
+    'Обменяю https://t.me/nft/BigYear-26697'
+  ]) assert.equal(matchMessage({ message: text }), null, text);
+});
+
+test('excludes the new services, bulk purchase, usernames and mixed-profile examples', () => {
+  const messages = [
+    `⚡️НЕ ЗНАЕШЬ ГДЕ КУПИТЬ ЗВЕЗДЫ ДЕШЕВО?
+🌟ТОГДА ТЕБЕ В @GalaxyStoreStarBot, ВЕДЬ ТАМ САМЫЙ ДЕШЕВЫЙ КУРС НА ЗВЕЗДЫ
+❤️‍🔥ТАКЖЕ МЫ ПРОДАЕМ PREMIUM НА ЛЮБОЙ СРОК И УДАЛЕННЫЕ ПОДАРКИ!
+✅ПРИНИМАЕМ В ЛЮБОЙ ВАЛЮТЕ.
+@GalaxyStoreStarBot
+А ТАКЖЕ Я СКУПАЮ НФТ ПОДАРКИ / ЮЗЕРНЕЙМЫ - @xcgan`,
+    `⭐️СКУПАЮ подарки нфт
+❗️СКУПАЮ ТОН. КУРС 70,могу в больших обьемах
+❗️Скупаю абсолютно любые подарки по 350-400
+❗️Скупаю аккаунты с 2-5 уровнями рейтинга
+Не покупаю аккаунты с скам базой
+Также продам ⭐️ по курсу 1.6₽ от 100
+По курсу 1.55 от 1000. Писать: @maklerunn`,
+    'В продаже nft username от 1000₽. Сделка через гаранта. @huvaf 104 gram - 3500₽',
+    'скупаю подарки/теги/$ и тон',
+    'продам/обменяю анонку, подарки, юзы и адреса со скринов',
+    `Продаю профили.
+@apolloncats,5×🐈‍⬛,3×🧪,1×🎁 неулучш
+@apollon7lvl,7⃣,1×🎁 и много других профилей
+продам кепку https://t.me/nft/DurovsCap-3510
+КУПЛЮ ГИФТЫ С НОМЕРОМ 1106 ВЫШЕ ФЛОРА`,
+    'куплю профили с высоким рейтингом/неулучшенными гифтами/каналы. Плачу за нахождение профилей'
+  ];
+  for (const mode of ['mixed', 'sale', 'links']) {
+    for (const text of messages) assert.equal(matchMessage({ message: text }, { mode }), null, text);
+  }
+  assert.equal(matchMessage({ message: 'Продаю подарки с профиля, куплю гифты выше флора' }), null);
+});
+
+test('shortness limit is applied to messages containing real gift links too', () => {
+  const text = 'Продам https://t.me/nft/BigYear-26697 ';
+  assert.ok(matchMessage({ message: text + 'а'.repeat(MAX_MESSAGE_LENGTH - text.length) }));
+  assert.equal(matchMessage({ message: text + 'а'.repeat(MAX_MESSAGE_LENGTH + 1 - text.length) }), null);
+});
+
+test('hidden gift links and stored results retain the same strict rules', () => {
+  const message = { message: '🎁 Подарок', entities: [{ url: 'https://t.me/nft/BigYear-26697', offset: 3, length: 7 }] };
+  assert.ok(matchMessage(message));
+  assert.ok(matchSavedResult({ text: message.message, linkEntities: message.entities }));
+  assert.ok(matchSavedResult({ text: 'Продам подарок', links: ['https://t.me/nft/BigYear-26697'] }));
+  assert.equal(matchSavedResult({ text: 'Куплю подарок', links: ['https://t.me/nft/BigYear-26697'] }), null);
+  assert.equal(matchSavedResult({ text: 'Продаю подарки', links: [] }), null);
+});
+
+test('gift links with currency-only captions qualify, including the reported missed message', () => {
+  const links = 'https://t.me/nft/TimelessBook-41799\n\nhttps://t.me/nft/LolPop-146635\n';
+  for (const caption of ['тонн/руб', 'TON / RUB', 'тон / ₽', 'GRAM / USDT']) {
+    const text = links + caption;
+    assert.ok(matchMessage({ message: text }), caption);
+    assert.ok(matchMessage({ message: text }, { mode: 'links' }), caption);
+    assert.ok(matchSavedResult({ text }), caption);
+  }
+  assert.equal(matchMessage({ message: links + 'скупаю за тон/руб' }), null);
+  assert.equal(matchMessage({ message: links + 'не знаешь где купить звезды дешево' }), null);
+  assert.equal(matchMessage({ message: links + 'посмотри эту коллекцию' }), null);
+});

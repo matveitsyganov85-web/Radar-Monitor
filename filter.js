@@ -1,0 +1,80 @@
+'use strict';
+
+const giftPattern = /(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/([a-z0-9]+-\d+)\b/gi;
+const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|в\s+продаже|wts|selling|for\s+sale)(?!\p{L})/iu;
+const contextPattern = /(?:подар|гифт|\bnfts?\b|\bgifts?\b)/iu;
+const MAX_MESSAGE_LENGTH = 200;
+const buyingPattern = /(?<!\p{L})(?:куплю|покупаю|покупаем|скупаю|скупаем|скупка|выкуплю|выкупаю|wtb|buying)(?!\p{L})/iu;
+const unrelatedGoods = /(?<!\p{L})(?:юз(?:ы|а|ов)?|юзернейм\p{L}*|юзернем\p{L}*|usernames?|теги|тегов|анонк\p{L}*|адреса|адресов|аккаунты|аккаунтов|профили|профилей)(?!\p{L})/iu;
+const unrelatedOffer = /(?<!\p{L})(?:продам|продаю|продаем|продажа|в\s+продаже)\s+(?:(?:свои?|мои?|любые|готовые|новые)\s+)?(?:профил[ьи]|аккаунт\p{L}*|premium|премиум|звезд\p{L}*)(?!\p{L})/iu;
+const paymentCurrencyPattern = /(?<!\p{L})(?:тон(?:н|ы|а|ах)?|ton|gram|грам(?:м)?|руб(?:ли|лях|лей|ля)?|rub|usdt|юсдт|usd)(?!\p{L})/giu;
+
+function hasProfileSale(text) {
+  return salePattern.test(text) && /(?:подар\p{L}*|гифт\p{L}*|gifts?).{0,70}(?:с|из)\s+(?:(?:моего|своего)\s+)?профил[яь]/iu.test(text);
+}
+
+function isBareGiftLink(message) {
+  let rest = message.message || '';
+  // Telegram text-link offsets and JS string offsets both use UTF-16 units.
+  const entities = (message.entities || []).filter(entity => entity.url && Number.isInteger(entity.offset)
+    && Number.isInteger(entity.length) && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset);
+  for (const entity of entities) rest = rest.slice(0, entity.offset) + rest.slice(entity.offset + entity.length);
+  rest = rest.replace(giftPattern, '');
+  // Currency-only captions still describe the linked gifts, without requiring
+  // a sale verb: for example, two gift links followed by "тонн/руб".
+  rest = rest.replace(paymentCurrencyPattern, '');
+  return /^[\s\p{P}\p{S}]*$/u.test(rest);
+}
+
+function isMassAdvertisement(text) {
+  const normalized = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/gu, ' ');
+  const services = /(?:\btg\s+services\b|(?:тг|telegram|телеграм)[\s-]*услуги|услуги\s+(?:в\s+)?телеграм)/iu.test(normalized);
+  const accounts = /(?:(?:тг|tg|telegram|телеграм)[\s-]*аккаунт|аккаунт.{0,30}(?:сша|рф|стран|номер))/iu.test(normalized);
+  const stars = /(?:звезд|\bstars\b)/iu.test(normalized);
+  const usernames = /(?:(?:нфт|nft)\s+юз|(?:куплю|продам|скупаю|скупка|продажа).{0,60}(?:юзы|юзернейм|юзернем|usernames?))/iu.test(normalized);
+  const bulkBuying = /(?:куплю|скупаю|скупка).{0,45}(?:любые|ваши|все|оптом|много).{0,30}(?:подар|гифт|nft|нфт)/iu.test(normalized);
+  const bonus = /(?:за\s+кажд\p{L}*.{0,70}(?:покупк|продаж).{0,50}(?:дарю|бонус|подарок)|(?:дарю|бонус).{0,50}за\s+кажд)/iu.test(normalized);
+  const profileAd = /(?:подробности.{0,40}(?:канал|профил)|(?:все|всё).{0,30}канале.{0,30}профил)/iu.test(normalized);
+  const cryptoServices = /(?:крипт|crypto).{0,20}(?:nft|нфт).{0,20}(?:скупк|продаж)/iu.test(normalized);
+  // Combine independent advertising signals. Photos, reputation and a contact username alone do not mark a listing
+  // as an advertisement. The separate short-message limit is applied below.
+  return (services && (accounts || stars || usernames || cryptoServices || profileAd))
+    || (accounts && (stars || usernames || cryptoServices))
+    || (usernames && contextPattern.test(normalized) && (bulkBuying || bonus))
+    || (bonus && (bulkBuying || usernames || services || profileAd));
+}
+
+function extractGiftLinks(message) {
+  const text = message.message || '';
+  const entityUrls = (message.entities || []).map(entity => entity.url || '').join(' ');
+  const links = [...(text + ' ' + entityUrls).matchAll(giftPattern)].map(match => `https://t.me/nft/${match[1]}`);
+  return [...new Map(links.map(url => [url.toLowerCase(), url])).values()];
+}
+
+function matchMessage(message, options = {}) {
+  const text = message.message || '';
+  if (Array.from(text).length > MAX_MESSAGE_LENGTH || isMassAdvertisement(text)
+    || buyingPattern.test(text) || unrelatedGoods.test(text) || unrelatedOffer.test(text)) return null;
+  const links = extractGiftLinks(message);
+  const sale = salePattern.test(text);
+  const profileSale = hasProfileSale(text);
+  const linkedSale = links.length > 0 && sale;
+  const bareLink = links.length > 0 && isBareGiftLink(message);
+  const mode = options.mode || 'mixed';
+  const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale : linkedSale || bareLink || profileSale;
+  const keywords = (options.keywords || []).map(word => word.trim().toLowerCase()).filter(Boolean);
+  if (!matched || (keywords.length && !keywords.some(word => (text + ' ' + links.join(' ')).toLowerCase().includes(word)))) return null;
+  return { links, reason: linkedSale ? 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : 'Ссылка на подарок' };
+}
+
+function matchSavedResult(item) {
+  return matchMessage({ message: item.text || '', entities: item.linkEntities || (item.links || []).map(url => ({ url })) });
+}
+
+function messageLink(chat, messageId) {
+  if (chat.username) return `https://t.me/${chat.username}/${messageId}`;
+  if (String(chat.id).startsWith('-100')) return `https://t.me/c/${String(chat.id).slice(4)}/${messageId}`;
+  return null;
+}
+
+module.exports = { extractGiftLinks, matchMessage, messageLink, isMassAdvertisement, matchSavedResult, MAX_MESSAGE_LENGTH };
