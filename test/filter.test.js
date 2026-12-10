@@ -139,3 +139,14 @@ test('gift links with currency-only captions qualify, including the reported mis
   assert.equal(matchMessage({ message: links + 'не знаешь где купить звезды дешево' }), null);
   assert.equal(matchMessage({ message: links + 'посмотри эту коллекцию' }), null);
 });
+
+test('gift links with HTTPS, without scheme, Markdown wrappers and Telegram text entities are accepted', () => {
+  const https = 'https://t.me/nft/TimelessBook-41799';
+  for (const text of [https, 't.me/nft/TimelessBook-41799', `[${https}](${https})`, `Продаю ${https}`]) {
+    const result = matchMessage({ message: text });
+    assert.ok(result, text);
+    assert.deepEqual(result.links, [https]);
+  }
+  assert.ok(matchMessage({ message: 'Подарок', entities: [{ url: https, offset: 0, length: 7 }] }));
+  assert.equal(matchMessage({ message: 'https://t.me/nft/' }), null, 'a bare directory URL does not identify a gift');
+});
