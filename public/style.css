@@ -4,3 +4,5 @@
 #method-choice{margin-top:24px}#qr-section{margin-top:24px}#qr-image{display:block;width:min(320px,100%);height:auto;background:white;border-radius:12px;margin:0 auto}#qr-section ol{padding-left:22px;font-size:14px;color:#c5d0e0}#qr-section li{margin-top:8px}
 
 html{overflow-anchor:none}
+
+#new-results{position:fixed;bottom:24px;right:24px;z-index:10;box-shadow:0 6px 24px #0008;max-width:calc(100vw - 32px)}
