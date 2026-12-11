@@ -176,7 +176,8 @@ async function main() {
         if (req.method === 'POST' && url.pathname === '/api/remove') {
           const body = await bodyJson(req);
           if (typeof body.key !== 'string' || body.key.length > 100) throw new Error('Неверный идентификатор сообщения.');
-          return send(res, 200, { removed: engine.remove(body.key) });
+          const removed = engine.remove(body.key);
+          return send(res, 200, { removed, count: engine.results.length, job: engine.state() });
         }
         return send(res, 404, { error: 'Неизвестная команда.' });
       }
