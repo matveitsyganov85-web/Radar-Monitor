@@ -1,7 +1,7 @@
 'use strict';
 
 const giftPattern = /(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/([a-z0-9]+-\d+)\b/gi;
-const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|в\s+продаже|wts|sell|selling|for\s+sale)(?!\p{L})/iu;
+const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|в\s+продаже|селл|wts|sell|selling|for\s+sale)(?!\p{L})/iu;
 const contextPattern = /(?:подар|гифт|\bnfts?\b|\bgifts?\b)/iu;
 const MAX_MESSAGE_LENGTH = 200;
 const buyingPattern = /(?<!\p{L})(?:куплю|покупаю|покупаем|скупаю|скупаем|скупка|выкуплю|выкупаю|wtb|buying)(?!\p{L})/iu;
