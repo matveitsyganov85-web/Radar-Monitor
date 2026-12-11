@@ -221,3 +221,15 @@ test('Cyrillic sell slang qualifies with a gift link and keeps buyer and goods e
     assert.equal(matchMessage({ message: text }), null, text);
   }
 });
+
+test('seller invites to buy their own NFTs, with or without a gift link', () => {
+  const text = 'Купите мои нфт с ценой договаримся';
+  assert.ok(matchMessage({ message: text }));
+  assert.ok(matchMessage({ message: text }, { mode: 'sale' }));
+  assert.ok(matchSavedResult({ text }));
+  assert.equal(matchMessage({ message: text }, { mode: 'links' }), null);
+  assert.ok(matchMessage({ message: text + ' t.me/nft/LovePotion-22485' }, { mode: 'links' }));
+  for (const value of ['Куплю нфт с ценой договоримся', 'Купите мои юзы', 'Купите мои нфт, продаю аккаунты']) {
+    assert.equal(matchMessage({ message: value }), null);
+  }
+});
