@@ -195,3 +195,17 @@ test('a linked gift offered for gift rows or usernames qualifies without admitti
     'продам/обменяю анонку, подарки, юзы и адреса со скринов ' + link
   ]) assert.equal(matchMessage({ message: value }), null, value);
 });
+
+test('short fast-sale and below-floor captions qualify only with gift links', () => {
+  const link = 't.me/nft/DiamondRing-12105';
+  for (const caption of ['тоны, флор, фаст ниже', 'ФАСТ', 'фастом', 'ниже флора', 'ниже флор']) {
+    const text = caption + '\n' + link;
+    for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: text }, { mode }), caption);
+    assert.ok(matchSavedResult({ text }), caption);
+  }
+  for (const text of ['тоны, флор, фаст ниже', 'Какой флор? ' + link,
+    'Куплю фаст ниже ' + link, 'Продаю аккаунты фаст ' + link,
+    'продаю юзы ниже флора ' + link, 'завтрак ' + link]) {
+    assert.equal(matchMessage({ message: text }), null, text);
+  }
+});
