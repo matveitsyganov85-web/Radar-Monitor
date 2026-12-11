@@ -150,3 +150,13 @@ test('gift links with HTTPS, without scheme, Markdown wrappers and Telegram text
   assert.ok(matchMessage({ message: 'Подарок', entities: [{ url: https, offset: 0, length: 7 }] }));
   assert.equal(matchMessage({ message: 'https://t.me/nft/' }), null, 'a bare directory URL does not identify a gift');
 });
+
+test('short offers-in-DM captions with a gift link qualify without opening buying or ad filters', () => {
+  const link = 'https://t.me/nft/MythMask-136563';
+  for (const caption of ['предлог в лс.', 'предлаг в лс', 'предлагайте в лс', 'предложения в личку', 'офферы в лс']) {
+    for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: caption + ' ' + link }, { mode }), caption);
+  }
+  assert.equal(matchMessage({ message: 'предлог в лс.' }), null);
+  assert.equal(matchMessage({ message: 'Куплю подарок, предложения в лс ' + link }), null);
+  assert.equal(matchMessage({ message: 'Предложения в лс, продаю аккаунты ' + link }), null);
+});
