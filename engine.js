@@ -1,5 +1,7 @@
 'use strict';
 const { matchMessage, messageLink, extractGiftLinks } = require('./filter');
+const { createHash } = require('node:crypto');
+const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
 
 function exactMessageKey(item) {
   const text = item.text ?? item.message ?? '';
@@ -22,10 +24,12 @@ function exactMessageKey(item) {
 }
 
 class SearchEngine {
-  constructor(client, chats, save) {
+  constructor(client, chats, save, { deleted = [], saveDeleted = () => {} } = {}) {
     this.client = client;
     this.chats = chats;
     this.save = save;
+    this.deleted = new Set(deleted.filter(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)));
+    this.saveDeleted = saveDeleted;
     this.results = [];
     this.resultJobs = new Map();
     this.keys = new Set();
@@ -38,7 +42,7 @@ class SearchEngine {
     const match = matchMessage(message, options);
     const key = `${chat.id}:${message.id}`;
     const textKey = exactMessageKey(message);
-    if (!match || this.keys.has(key) || this.textKeys.has(textKey)) return;
+    if (!match || this.keys.has(key) || this.textKeys.has(textKey) || this.deleted.has(deletionKey(message))) return;
     this.keys.add(key);
     this.textKeys.add(textKey);
     const result = { key, id: message.id, chatId: chat.id, chat: chat.title,
@@ -137,12 +141,16 @@ class SearchEngine {
   remove(key) {
     const index = this.results.findIndex(row => row.key === key);
     if (index < 0) return false;
+    const deleted = new Set(this.deleted);
+    deleted.add(deletionKey(this.results[index]));
+    // Persist the suppression before reporting a successful removal.
+    this.saveDeleted([...deleted]);
+    this.deleted = deleted;
     const [row] = this.results.splice(index, 1);
     const job = this.resultJobs.get(row.key);
     if (job) job.found = Math.max(0, job.found - 1);
     this.resultJobs.delete(row.key);
-    // Keep deduplication keys until clear/restart so a broadcast of the removed
-    // listing does not immediately bring it back during the same search.
+    // Individual deletions survive clearing results and restarting the app.
     this.save(this.results);
     return true;
   }
@@ -151,7 +159,7 @@ class SearchEngine {
     this.resultJobs.clear();
     for (const row of rows) {
       const identity = exactMessageKey(row);
-      if (this.keys.has(row.key) || this.textKeys.has(identity)) continue;
+      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.deleted.has(deletionKey(row))) continue;
       this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity);
       if (this.results.length === 5000) break;
     }
