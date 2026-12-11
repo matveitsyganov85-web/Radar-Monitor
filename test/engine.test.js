@@ -214,3 +214,11 @@ test('failed deletion persistence leaves the listing and counter intact', () => 
   assert.equal(engine.results.length, 1);
   assert.equal(job.found, 1);
 });
+
+test('folder links share deduplication across plain and hidden URLs but keep separate folders', () => {
+  const url = 'https://t.me/rosysettt/c/1';
+  const plain = { message: 'Продам ' + url };
+  const hidden = { message: 'Продам папку', entities: [{ url, offset: 7, length: 5 }] };
+  assert.equal(exactMessageKey(plain), exactMessageKey(hidden));
+  assert.notEqual(exactMessageKey(plain), exactMessageKey({ message: 'Продам https://t.me/rosysettt/c/2' }));
+});
