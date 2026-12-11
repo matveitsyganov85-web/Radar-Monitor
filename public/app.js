@@ -83,7 +83,10 @@ function createResultCard(item) {
     top.append(remove);
     card.append(top, node('div', item.reason, 'reason'), node('p', item.text));
     const gifts = node('div', undefined, 'gift-links');
-    for (const url of item.links) gifts.append(safeLink(url, url.split('/').pop()));
+    for (const url of item.links) {
+      const folder = url.match(/^https:\/\/t\.me\/([^/]+)\/c\/(\d+)$/i);
+      gifts.append(safeLink(url, folder ? `Папка подарков · @${folder[1]} · ${folder[2]}` : url.split('/').pop()));
+    }
     card.append(gifts);
     if (item.url) card.append(safeLink(item.url, 'Открыть сообщение ↗'));
     else card.append(node('small', 'Для этой группы прямая ссылка на сообщение недоступна.', 'dim'));
