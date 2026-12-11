@@ -233,3 +233,19 @@ test('seller invites to buy their own NFTs, with or without a gift link', () => 
     assert.equal(matchMessage({ message: value }), null);
   }
 });
+
+test('gift folder profile links qualify for short sale and exchange listings', () => {
+  const url = 'https://t.me/rosysettt/c/1';
+  for (const link of [url, 't.me/rosysettt/c/1', url + '/', '[' + url + '](' + url + ')']) {
+    for (const caption of ['Продам/обменяю', 'Обменяю', 'Продаю']) {
+      const text = link + '\n' + caption;
+      for (const mode of ['mixed', 'sale', 'links']) assert.deepEqual(matchMessage({ message: text }, { mode }).links, [url]);
+      assert.ok(matchSavedResult({ text }));
+    }
+  }
+  assert.ok(matchMessage({ message: 'Продам папку', entities: [{ url, offset: 7, length: 5 }] }));
+  for (const text of ['Продам https://t.me/c/123456/1', 'Продам https://t.me/rosysettt/1',
+    'Продам https://t.me/rosysettt/c/1/2', 'Куплю ' + url, 'Продаю аккаунты ' + url]) {
+    assert.equal(matchMessage({ message: text }), null, text);
+  }
+});
