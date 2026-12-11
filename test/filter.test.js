@@ -160,3 +160,23 @@ test('short offers-in-DM captions with a gift link qualify without opening buyin
   assert.equal(matchMessage({ message: 'Куплю подарок, предложения в лс ' + link }), null);
   assert.equal(matchMessage({ message: 'Предложения в лс, продаю аккаунты ' + link }), null);
 });
+
+
+test('English sell offers listings qualify with the gift URL', () => {
+  const link = 'https://t.me/nft/SwissWatch-2371';
+  for (const caption of ['sell offers', 'SELL offers', 'sell', 'selling', 'for sale', 'WTS']) {
+    for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: caption + ' \n\n' + link }, { mode }), caption);
+  }
+  assert.equal(matchMessage({ message: 'sell offers' }), null);
+  assert.equal(matchMessage({ message: 'buying and sell offers ' + link }), null);
+  assert.equal(matchMessage({ message: 'reseller ' + link }), null);
+});
+
+test('seller asking who wants to buy qualifies, while buyer requests stay excluded', () => {
+  const link = 'https://t.me/nft/HolidayDrink-90745';
+  for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: link + '\n\nЕсть кто хочет купить?' }, { mode }));
+  assert.ok(matchMessage({ message: 'Кто желает купить? ' + link }));
+  assert.equal(matchMessage({ message: 'Есть кто хочет купить?' }), null);
+  assert.equal(matchMessage({ message: 'Хочу купить ' + link }), null);
+  assert.equal(matchMessage({ message: 'Куплю подарок, есть кто хочет купить? ' + link }), null);
+});
