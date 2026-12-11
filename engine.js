@@ -3,12 +3,22 @@ const { matchMessage, messageLink, extractGiftLinks } = require('./filter');
 
 function exactMessageKey(item) {
   const text = item.text ?? item.message ?? '';
-  // Keep different gift targets distinct when Telegram hides the URL behind
-  // identical visible text. Do not normalize whitespace, case or punctuation.
-  const visible = new Set(extractGiftLinks({ message: text }).map(url => url.toLowerCase()));
-  const urls = [...new Set((item.linkEntities || item.entities || []).flatMap(entity => entity.url
-    ? extractGiftLinks({ entities: [entity] }).map(url => url.toLowerCase()) : []).filter(url => !visible.has(url)))].sort();
-  return JSON.stringify([text, urls]);
+  const entities = item.linkEntities || item.entities || [];
+  const urls = [...new Set([...extractGiftLinks({ message: text, entities }), ...(item.links || [])].map(url => url.toLowerCase()))].sort();
+  let body = text;
+  for (const entity of entities.filter(entity => entity.url && Number.isInteger(entity.offset) && Number.isInteger(entity.length)
+    && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset)) {
+    body = body.slice(0, entity.offset) + body.slice(entity.offset + entity.length);
+  }
+  body = body.replace(/(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/[a-z0-9]+-\d+\b/gi, '');
+  const letters = { a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у' };
+  body = body.split(/\r?\n/).filter(line => {
+    const signature = line.toLowerCase().replace(/[aceopxy]/g, char => letters[char]);
+    if (/^[\s\p{P}\p{S}]*(?:отправлено|передано|рассылка)\s+(?:с\s+помощью|через)\s+@\S+\s*$/u.test(signature)) return false;
+    return line.trim().toLowerCase() !== 'курс' && !/^[\s\p{P}\p{S}]*$/u.test(line);
+  }).join('\n').trim();
+  if (urls.length && /^(?:продам(?:\s+(?:нфт|nft|подарки?|гифты?))?|прода[её]тся|продаю(?:\s+(?:нфт|nft|подарки?|гифты?))?)[.!\s]*$/iu.test(body)) body = '';
+  return JSON.stringify([body, urls]);
 }
 
 class SearchEngine {
@@ -119,6 +129,15 @@ class SearchEngine {
     this.results = []; this.keys.clear(); this.textKeys.clear();
     if (this.job) this.job.found = 0;
     this.save([]);
+  }
+  remove(key) {
+    const index = this.results.findIndex(row => row.key === key);
+    if (index < 0) return false;
+    const [row] = this.results.splice(index, 1);
+    // Keep deduplication keys until clear/restart so a broadcast of the removed
+    // listing does not immediately bring it back during the same search.
+    this.save(this.results);
+    return true;
   }
   restoreResults(rows) {
     this.results = []; this.keys.clear(); this.textKeys.clear();
