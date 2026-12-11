@@ -4,6 +4,8 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
 function rawStatus(port, headers) {
   return new Promise((resolve, reject) => {
     const req = http.request({ hostname: '127.0.0.1', port, path: '/api/state', headers }, res => { res.resume(); resolve(res.statusCode); });
@@ -13,8 +15,9 @@ function rawStatus(port, headers) {
 
 test('HTTP: private tunnel access, CSRF, history result, clear', async () => {
   const port = 18789;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-http-'));
   const child = spawn(process.execPath, ['server.js', '--demo', '--remote'], {
-    cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe']
+    cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port), RADAR_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
@@ -61,5 +64,9 @@ test('HTTP: private tunnel access, CSRF, history result, clear', async () => {
     assert.equal((await (await fetch(base + '/api/results', { headers })).json()).total, 0);
     await fetch(base + '/api/clear', { method: 'POST', headers, body: '{}' });
     assert.equal((await (await fetch(base + '/api/results', { headers })).json()).total, 0);
-  } finally { child.kill('SIGTERM'); }
+  } finally {
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    if (child.exitCode === null) { child.kill('SIGTERM'); await exited; }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });
