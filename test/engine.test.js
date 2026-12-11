@@ -183,3 +183,34 @@ test('single removal leaves other cards intact, persists it and blocks immediate
   engine.add({ ...msg(1, 150), id: 3 }, chat, options, job);
   assert.equal(engine.results.length, 1);
 });
+
+test('individual deletions stay suppressed after clear, cross-chat reposts and restart', () => {
+  let deleted = [];
+  const engine = new SearchEngine({}, [chat], () => {}, { saveDeleted: values => { deleted = values; } });
+  const job = { cancelled: false, found: 0 };
+  const original = msg(1, 150);
+  engine.add(original, chat, options, job);
+  const saved = [...engine.results];
+  assert.equal(engine.remove(saved[0].key), true);
+  assert.equal(deleted.length, 1);
+  assert.match(deleted[0], /^[a-f0-9]{64}$/);
+  engine.clear();
+  engine.add({ ...original, id: 2 }, { ...chat, id: '-100999' }, options, job);
+  assert.equal(engine.results.length, 0);
+  const restarted = new SearchEngine({}, [chat], () => {}, { deleted });
+  restarted.restoreResults(saved);
+  assert.equal(restarted.results.length, 0, 'stale saved results cannot restore a deleted listing');
+  restarted.add({ ...original, id: 3 }, chat, options, job);
+  assert.equal(restarted.results.length, 0);
+  restarted.add({ ...original, id: 4, message: original.message + ' Цена 50' }, chat, options, job);
+  assert.equal(restarted.results.length, 1, 'different terms remain eligible');
+});
+
+test('failed deletion persistence leaves the listing and counter intact', () => {
+  const engine = new SearchEngine({}, [chat], () => {}, { saveDeleted: () => { throw Error('disk error'); } });
+  const job = { cancelled: false, found: 0 };
+  engine.add(msg(1, 150), chat, options, job);
+  assert.throws(() => engine.remove(engine.results[0].key), /disk error/);
+  assert.equal(engine.results.length, 1);
+  assert.equal(job.found, 1);
+});
