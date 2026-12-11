@@ -62,10 +62,11 @@ function matchMessage(message, options = {}) {
     || buyingPattern.test(text) || unrelatedGoods.test(offeredGoods) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
+  const quickSale = /(?<!\p{L})(?:фаст(?:ом)?|ниже\s+флор[а]?)(?!\p{L})/iu.test(text);
   const buyerInvite = /(?<!\p{L})кто(?:-нибудь)?\s+(?:хочет|желает)\s+купить(?!\p{L})/iu.test(text);
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
-  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange);
+  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange || quickSale);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const mode = options.mode || 'mixed';
   const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale : linkedSale || bareLink || profileSale;
