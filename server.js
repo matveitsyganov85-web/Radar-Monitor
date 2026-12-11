@@ -127,13 +127,23 @@ async function main() {
   }
   let saveTimer;
   const resultsName = demo ? 'demo-results.json' : 'results.json';
+  const deletedName = demo ? 'demo-deleted-results.json' : 'deleted-results.json';
+  let deleted = [];
+  try {
+    const file = path.join(dataDir, deletedName);
+    if (fs.existsSync(file)) {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!Array.isArray(saved)) throw new Error('Invalid deleted results');
+      deleted = saved;
+    }
+  } catch { console.log('Не удалось прочитать список удалённых объявлений.'); }
   let pendingResults;
   const flush = () => { if (pendingResults) { writePrivate(resultsName, JSON.stringify(pendingResults)); pendingResults = null; } };
   const engine = new SearchEngine(client, chats, results => {
     pendingResults = results;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { try { flush(); } catch { console.error('Не удалось сохранить результаты на диск.'); } }, 300);
-  });
+  }, { deleted, saveDeleted: values => writePrivate(deletedName, JSON.stringify(values)) });
   try {
     const file = path.join(dataDir, resultsName);
     if (fs.existsSync(file)) {
