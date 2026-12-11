@@ -27,6 +27,7 @@ class SearchEngine {
     this.chats = chats;
     this.save = save;
     this.results = [];
+    this.resultJobs = new Map();
     this.keys = new Set();
     this.textKeys = new Set();
     this.job = null;
@@ -48,8 +49,10 @@ class SearchEngine {
     this.results.splice(lo, 0, result);
     if (this.results.length > 5000) {
       const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(exactMessageKey(removed));
+      this.resultJobs.delete(removed.key);
     }
     job.found++;
+    this.resultJobs.set(key, job);
     this.save(this.results);
   }
   busy() { return this.job && ['running', 'stopping'].includes(this.job.status); }
@@ -127,6 +130,7 @@ class SearchEngine {
   }
   clear() {
     this.results = []; this.keys.clear(); this.textKeys.clear();
+    this.resultJobs.clear();
     if (this.job) this.job.found = 0;
     this.save([]);
   }
@@ -134,6 +138,9 @@ class SearchEngine {
     const index = this.results.findIndex(row => row.key === key);
     if (index < 0) return false;
     const [row] = this.results.splice(index, 1);
+    const job = this.resultJobs.get(row.key);
+    if (job) job.found = Math.max(0, job.found - 1);
+    this.resultJobs.delete(row.key);
     // Keep deduplication keys until clear/restart so a broadcast of the removed
     // listing does not immediately bring it back during the same search.
     this.save(this.results);
@@ -141,6 +148,7 @@ class SearchEngine {
   }
   restoreResults(rows) {
     this.results = []; this.keys.clear(); this.textKeys.clear();
+    this.resultJobs.clear();
     for (const row of rows) {
       const identity = exactMessageKey(row);
       if (this.keys.has(row.key) || this.textKeys.has(identity)) continue;
