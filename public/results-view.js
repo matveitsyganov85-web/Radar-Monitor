@@ -20,6 +20,8 @@
     let cursor = container.firstElementChild;
     for (const item of items) {
       const card = existing.get(item.key) || createCard(item);
+      existing.set(item.key, card);
+      if (retained.has(card)) continue;
       card.dataset.key = item.key;
       retained.add(card);
       if (card === cursor) cursor = cursor.nextElementSibling;
