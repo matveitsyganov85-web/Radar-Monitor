@@ -180,3 +180,18 @@ test('seller asking who wants to buy qualifies, while buyer requests stay exclud
   assert.equal(matchMessage({ message: 'Хочу купить ' + link }), null);
   assert.equal(matchMessage({ message: 'Куплю подарок, есть кто хочет купить? ' + link }), null);
 });
+
+test('a linked gift offered for gift rows or usernames qualifies without admitting unrelated goods', () => {
+  const link = 'https://t.me/nft/SwissWatch-9878';
+  const text = link + '\n170т / обменяю на гифты/строки гифтов/юзы';
+  for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: text }, { mode }));
+  assert.ok(matchSavedResult({ text }));
+  assert.ok(matchMessage({ message: link + '\nОбменяю на подарки или юзернеймы.' }));
+  for (const value of [
+    '170т / обменяю на гифты/строки гифтов/юзы',
+    'Продаю юзы ' + text,
+    'Куплю ' + text,
+    link + ' обменяю на гифты/юзы, продаю аккаунты',
+    'продам/обменяю анонку, подарки, юзы и адреса со скринов ' + link
+  ]) assert.equal(matchMessage({ message: value }), null, value);
+});
