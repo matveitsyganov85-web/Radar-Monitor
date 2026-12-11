@@ -49,6 +49,18 @@ function createResultCard(item) {
     const card = node('article', undefined, 'panel result');
     const top = node('div', undefined, 'result-top');
     top.append(node('strong', item.chat), node('time', new Date(item.date).toLocaleString('ru-RU')));
+    const remove = node('button', 'Удалить', 'link');
+    remove.addEventListener('click', async () => {
+      remove.disabled = true; showError('');
+      try {
+        await api('remove', { key: item.key });
+        ++renderVersion; deferredResults = null; $('new-results').classList.add('hidden');
+        card.remove(); renderedFingerprint = '';
+        const count = Number($('count').textContent); $('count').textContent = Math.max(0, count - 1);
+        // Other cards stay in place; incoming updates remain deferred while reading.
+      } catch (error) { showError(error.message); remove.disabled = false; }
+    });
+    top.append(remove);
     card.append(top, node('div', item.reason, 'reason'), node('p', item.text));
     const gifts = node('div', undefined, 'gift-links');
     for (const url of item.links) gifts.append(safeLink(url, url.split('/').pop()));
