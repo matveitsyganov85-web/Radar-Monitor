@@ -173,6 +173,11 @@ async function main() {
         }
         if (req.method === 'POST' && url.pathname === '/api/stop') { engine.stop(); return send(res, 200, { job: engine.state() }); }
         if (req.method === 'POST' && url.pathname === '/api/clear') { engine.clear(); return send(res, 200, { ok: true }); }
+        if (req.method === 'POST' && url.pathname === '/api/remove') {
+          const body = await bodyJson(req);
+          if (typeof body.key !== 'string' || body.key.length > 100) throw new Error('Неверный идентификатор сообщения.');
+          return send(res, 200, { removed: engine.remove(body.key) });
+        }
         return send(res, 404, { error: 'Неизвестная команда.' });
       }
       if (req.method !== 'GET') return send(res, 405, { error: 'Метод не поддерживается.' });
