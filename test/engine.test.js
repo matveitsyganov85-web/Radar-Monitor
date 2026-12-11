@@ -4,7 +4,7 @@ const { setImmediate } = require('node:timers/promises');
 const { SearchEngine } = require('../engine');
 const { validateOptions } = require('../server');
 const chat = { id: '-100123', title: 'Тест', entity: {} };
-const msg = (id, date) => ({ id, date, message: 'Продам подарок t.me/nft/BigYear-26697' });
+const msg = (id, date) => ({ id, date, message: `Продам подарок t.me/nft/BigYear-${26697 + id}` });
 const options = { chatIds: [chat.id], kind: 'history', mode: 'mixed', keywords: [], from: 100000, to: 200000, maxPerChat: 10000 };
 async function finished(engine) { for (let i = 0; i < 100; i++) { if (!engine.busy()) return; await setImmediate(); } throw new Error('Search did not finish'); }
 
@@ -92,4 +92,43 @@ test('clear works during live search, resets saved results and continues receivi
     assert.equal(engine.results[0].id, 2);
     assert.equal(engine.state().found, 1);
   } finally { engine.stop(); }
+});
+
+test('exact duplicates across chats are suppressed, while small text differences remain', () => {
+  const engine = new SearchEngine({}, [chat], () => {});
+  const job = { cancelled: false, found: 0 };
+  const text = 'Продам https://t.me/nft/BigYear-26697';
+  engine.add({ id: 1, date: 100, message: text }, chat, options, job);
+  engine.add({ id: 2, date: 100, message: text }, { ...chat, id: '-100456' }, options, job);
+  assert.equal(engine.results.length, 1);
+  for (const [i, variant] of [text + ' ', text.replace('Продам', 'продам'), text + '\n', text.replace('26697', '26698')].entries()) {
+    engine.add({ id: i + 3, date: 100, message: variant }, chat, options, job);
+  }
+  assert.equal(engine.results.length, 5);
+  assert.equal(job.found, 5);
+  engine.clear();
+  engine.add({ id: 10, date: 100, message: text }, chat, options, job);
+  assert.equal(engine.results.length, 1);
+});
+
+test('saved exact duplicates are removed and their text remains blocked after restart', () => {
+  const engine = new SearchEngine({}, [chat], () => {});
+  const text = 'https://t.me/nft/BigYear-26697';
+  engine.restoreResults([
+    { key: 'a:1', text, linkEntities: [], date: 200 },
+    { key: 'b:2', text, linkEntities: [], date: 100 },
+    { key: 'c:3', text: text + ' ', linkEntities: [], date: 100 }
+  ]);
+  assert.equal(engine.results.length, 2);
+  engine.add({ id: 999, date: 300, message: text }, chat, options, { cancelled: false, found: 0 });
+  assert.equal(engine.results.length, 2);
+});
+
+test('identical text with different hidden gift links keeps both gifts', () => {
+  const engine = new SearchEngine({}, [chat], () => {});
+  const job = { cancelled: false, found: 0 };
+  for (const [i, number] of [26697, 26698, 26697].entries()) {
+    engine.add({ id: i + 1, date: 100, message: 'Продам подарок', entities: [{ url: `https://t.me/nft/BigYear-${number}`, offset: 7, length: 7 }] }, chat, options, job);
+  }
+  assert.equal(engine.results.length, 2);
 });

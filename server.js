@@ -138,9 +138,8 @@ async function main() {
     const file = path.join(dataDir, resultsName);
     if (fs.existsSync(file)) {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      engine.results = saved.filter(item => matchSavedResult(item)).slice(0, 5000);
+      engine.restoreResults(saved.filter(item => matchSavedResult(item)));
       if (engine.results.length !== saved.length) writePrivate(resultsName, JSON.stringify(engine.results));
-      engine.keys = new Set(engine.results.map(item => item.key));
     }
   } catch { console.log('Не удалось прочитать сохранённые результаты.'); }
   const server = http.createServer(async (req, res) => {

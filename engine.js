@@ -1,6 +1,14 @@
 'use strict';
 const { matchMessage, messageLink } = require('./filter');
 
+function exactMessageKey(item) {
+  const text = item.text ?? item.message ?? '';
+  // Keep different gift targets distinct when Telegram hides the URL behind
+  // identical visible text. Do not normalize whitespace, case or punctuation.
+  const urls = (item.linkEntities || item.entities || []).filter(entity => entity.url).map(entity => entity.url);
+  return JSON.stringify([text, urls]);
+}
+
 class SearchEngine {
   constructor(client, chats, save) {
     this.client = client;
@@ -8,6 +16,7 @@ class SearchEngine {
     this.save = save;
     this.results = [];
     this.keys = new Set();
+    this.textKeys = new Set();
     this.job = null;
     this.timer = null;
   }
@@ -15,15 +24,19 @@ class SearchEngine {
     if (job.cancelled) return;
     const match = matchMessage(message, options);
     const key = `${chat.id}:${message.id}`;
-    if (!match || this.keys.has(key)) return;
+    const textKey = exactMessageKey(message);
+    if (!match || this.keys.has(key) || this.textKeys.has(textKey)) return;
     this.keys.add(key);
+    this.textKeys.add(textKey);
     const result = { key, id: message.id, chatId: chat.id, chat: chat.title,
       date: Number(message.date) * 1000, text: message.message || '', url: messageLink(chat, message.id),
       linkEntities: (message.entities || []).filter(entity => entity.url).map(entity => ({ url: entity.url, offset: entity.offset, length: entity.length })), ...match };
     let lo = 0, hi = this.results.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.results[mid].date >= result.date) lo = mid + 1; else hi = mid; }
     this.results.splice(lo, 0, result);
-    if (this.results.length > 5000) { const removed = this.results.pop(); this.keys.delete(removed.key); }
+    if (this.results.length > 5000) {
+      const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(exactMessageKey(removed));
+    }
     job.found++;
     this.save(this.results);
   }
@@ -101,9 +114,18 @@ class SearchEngine {
     } else job.status = 'stopping';
   }
   clear() {
-    this.results = []; this.keys.clear();
+    this.results = []; this.keys.clear(); this.textKeys.clear();
     if (this.job) this.job.found = 0;
     this.save([]);
+  }
+  restoreResults(rows) {
+    this.results = []; this.keys.clear(); this.textKeys.clear();
+    for (const row of rows) {
+      const identity = exactMessageKey(row);
+      if (this.keys.has(row.key) || this.textKeys.has(identity)) continue;
+      this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity);
+      if (this.results.length === 5000) break;
+    }
   }
   state() {
     if (!this.job) return null;
@@ -111,4 +133,4 @@ class SearchEngine {
     return state;
   }
 }
-module.exports = { SearchEngine };
+module.exports = { SearchEngine, exactMessageKey };
