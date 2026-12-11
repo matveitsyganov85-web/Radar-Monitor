@@ -1,11 +1,13 @@
 'use strict';
-const { matchMessage, messageLink } = require('./filter');
+const { matchMessage, messageLink, extractGiftLinks } = require('./filter');
 
 function exactMessageKey(item) {
   const text = item.text ?? item.message ?? '';
   // Keep different gift targets distinct when Telegram hides the URL behind
   // identical visible text. Do not normalize whitespace, case or punctuation.
-  const urls = (item.linkEntities || item.entities || []).filter(entity => entity.url).map(entity => entity.url);
+  const visible = new Set(extractGiftLinks({ message: text }).map(url => url.toLowerCase()));
+  const urls = [...new Set((item.linkEntities || item.entities || []).flatMap(entity => entity.url
+    ? extractGiftLinks({ entities: [entity] }).map(url => url.toLowerCase()) : []).filter(url => !visible.has(url)))].sort();
   return JSON.stringify([text, urls]);
 }
 
