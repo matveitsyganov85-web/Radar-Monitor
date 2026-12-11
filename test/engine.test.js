@@ -132,3 +132,21 @@ test('identical text with different hidden gift links keeps both gifts', () => {
   }
   assert.equal(engine.results.length, 2);
 });
+
+test('reported JellyBunny duplicate ignores bot link formatting and redundant gift URL entities', () => {
+  const engine = new SearchEngine({}, [chat], () => {});
+  const job = { cancelled: false, found: 0 };
+  const text = 'Продам монохромный подарок на мркт\n\nhttps://t.me/nft/JellyBunny-104461\nОтпpавлено с помощью @juruvus';
+  const variants = [
+    [],
+    [{ url: 'https://t.me/juruvus?start=tracking-a' }],
+    [{ url: 'https://t.me/nft/JellyBunny-104461' }, { url: 'https://t.me/juruvus?start=tracking-b' }]
+  ];
+  for (const [i, entities] of variants.entries()) engine.add({ id: i + 1, date: 100, message: text, entities }, { ...chat, id: String(-100123 - i) }, options, job);
+  assert.equal(engine.results.length, 1);
+  assert.equal(job.found, 1);
+  engine.restoreResults(variants.map((linkEntities, i) => ({ key: `chat:${i}`, text, linkEntities })));
+  assert.equal(engine.results.length, 1);
+  engine.add({ id: 20, date: 100, message: text.replace('104461', '104462') }, chat, options, job);
+  assert.equal(engine.results.length, 2);
+});
