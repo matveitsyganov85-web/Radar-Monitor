@@ -1,5 +1,5 @@
 'use strict';
-const { matchMessage, messageLink, extractGiftLinks } = require('./filter');
+const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks } = require('./filter');
 const { createHash } = require('node:crypto');
 const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
 
@@ -12,7 +12,7 @@ function exactMessageKey(item) {
     && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset)) {
     body = body.slice(0, entity.offset) + body.slice(entity.offset + entity.length);
   }
-  body = body.replace(/(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/[a-z0-9]+-\d+\b/gi, '');
+  body = stripGiftLinks(body);
   const letters = { a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у' };
   body = body.split(/\r?\n/).filter(line => {
     const signature = line.toLowerCase().replace(/[aceopxy]/g, char => letters[char]);
