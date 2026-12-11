@@ -9,6 +9,7 @@ let renderedFingerprint = '';
 let renderVersion = 0;
 let pending = false;
 let clearing = false;
+let deferredResults = null;
 function showError(message) { $('error').textContent = message || ''; $('error').classList.toggle('hidden', !message); }
 async function api(url, body) {
   const res = await fetch('/api/' + url, { method: body === undefined ? 'GET' : 'POST',
@@ -56,7 +57,15 @@ function createResultCard(item) {
     else card.append(node('small', 'Для этой группы прямая ссылка на сообщение недоступна.', 'dim'));
     return card;
 }
-async function renderResults() {
+function applyResults(items, total, fingerprint) {
+  deferredResults = null; $('new-results').classList.add('hidden');
+  $('count').textContent = total;
+  $('more').classList.toggle('hidden', items.length >= total);
+  if (renderedFingerprint === fingerprint) return;
+  renderedFingerprint = fingerprint;
+  RadarResults.update($('results'), items, createResultCard, 'Пока нет найденных сообщений.');
+}
+async function renderResults(force = false) {
   const version = ++renderVersion;
   const items = [];
   let total = 0;
@@ -67,13 +76,14 @@ async function renderResults() {
     if (items.length >= total) break;
   }
   const fingerprint = JSON.stringify(items.map(item => item.key));
-  $('count').textContent = total;
-  $('more').classList.toggle('hidden', items.length >= total);
-  if (renderedFingerprint === fingerprint) return;
-  renderedFingerprint = fingerprint;
-  RadarResults.update($('results'), items, createResultCard, 'Выбери чаты и запусти поиск. Здесь появятся найденные объявления.');
+  if (!force && window.scrollY > 5 && $('results').querySelector('.result') && fingerprint !== renderedFingerprint) {
+    deferredResults = { items, total, fingerprint };
+    $('new-results').classList.remove('hidden');
+    return;
+  }
+  applyResults(items, total, fingerprint);
 }
-async function refresh() {
+async function refresh(force = false) {
   const next = await api('state');
   const initial = !state;
   state = next;
@@ -89,9 +99,9 @@ async function refresh() {
   $('scanned').textContent = (job?.scanned || 0).toLocaleString('ru-RU'); $('found').textContent = job?.found || 0;
   $('current').textContent = job?.kind === 'live' && busy ? `До ${new Date(job.endsAt).toLocaleTimeString('ru-RU')}` : job?.currentChat ? `${job.completedChats}/${job.totalChats} чатов · ${job.currentChat}` : '';
   $('warnings').replaceChildren(...(job?.warnings || []).map(text => node('li', text)));
-  await renderResults();
+  await renderResults(force);
 }
-async function act(fn) { showError(''); try { await fn(); await refresh(); } catch (error) { showError(error.message); } }
+async function act(fn, force = false) { showError(''); try { await fn(); await refresh(force); } catch (error) { showError(error.message); } }
 $('history-tab').onclick = () => setKind('history'); $('live-tab').onclick = () => setKind('live');
 $('chat-filter').oninput = renderChats;
 $('select-all').onclick = () => { filteredChats().forEach(chat => selected.add(chat.id)); renderChats(); };
@@ -115,13 +125,26 @@ $('clear').onclick = async () => {
   try {
     await api('clear', {});
     visible = 100; renderedFingerprint = ''; ++renderVersion;
+    deferredResults = null; $('new-results').classList.add('hidden');
     $('count').textContent = '0'; $('found').textContent = '0'; $('more').classList.add('hidden');
     RadarResults.update($('results'), [], createResultCard, 'Пока нет найденных сообщений.');
   } catch (error) { showError(error.message); }
   finally { clearing = false; $('clear').disabled = false; $('clear').textContent = 'Очистить'; }
   try { await refresh(); } catch (error) { showError(error.message); }
 };
-$('more').onclick = () => act(async () => { visible += 100; });
+$('more').onclick = () => act(async () => { visible += 100; }, true);
+$('new-results').onclick = () => {
+  if (!deferredResults) return;
+  const { items, total, fingerprint } = deferredResults;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  applyResults(items, total, fingerprint);
+};
+window.addEventListener('scroll', () => {
+  if (window.scrollY <= 5 && deferredResults) {
+    const { items, total, fingerprint } = deferredResults;
+    applyResults(items, total, fingerprint);
+  }
+}, { passive: true });
 period(24);
 async function poll() {
   try { await refresh(); } catch { $('connection').textContent = 'Программа недоступна'; $('start').disabled = true; showError('Проверь, что окно Radar на ноутбуке открыто.'); }
