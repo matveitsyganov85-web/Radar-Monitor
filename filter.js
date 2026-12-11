@@ -57,14 +57,15 @@ function matchMessage(message, options = {}) {
     || buyingPattern.test(text) || unrelatedGoods.test(text) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
+  const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
-  const linkedSale = links.length > 0 && sale;
+  const linkedSale = links.length > 0 && (sale || offers);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const mode = options.mode || 'mixed';
   const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale : linkedSale || bareLink || profileSale;
   const keywords = (options.keywords || []).map(word => word.trim().toLowerCase()).filter(Boolean);
   if (!matched || (keywords.length && !keywords.some(word => (text + ' ' + links.join(' ')).toLowerCase().includes(word)))) return null;
-  return { links, reason: linkedSale ? 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : 'Ссылка на подарок' };
+  return { links, reason: linkedSale ? offers && !sale ? 'Предложения по подарку' : 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : 'Ссылка на подарок' };
 }
 
 function matchSavedResult(item) {
