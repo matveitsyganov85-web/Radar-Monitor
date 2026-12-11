@@ -52,6 +52,9 @@ test('HTTP: private tunnel access, CSRF, history result, clear', async () => {
     const results = await (await fetch(base + '/api/results', { headers })).json();
     assert.equal(results.total, 1);
     assert.equal(results.results[0].links[0], 'https://t.me/nft/BigYear-26697');
+    const removed = await fetch(base + '/api/remove', { method: 'POST', headers, body: JSON.stringify({ key: results.results[0].key }) });
+    assert.equal((await removed.json()).removed, true);
+    assert.equal((await (await fetch(base + '/api/results', { headers })).json()).total, 0);
     await fetch(base + '/api/clear', { method: 'POST', headers, body: '{}' });
     assert.equal((await (await fetch(base + '/api/results', { headers })).json()).total, 0);
   } finally { child.kill('SIGTERM'); }
