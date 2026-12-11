@@ -176,8 +176,10 @@ test('single removal leaves other cards intact, persists it and blocks immediate
   assert.equal(engine.remove(chat.id + ':1'), true);
   assert.equal(engine.results.length, 1);
   assert.equal(engine.results[0].id, 2);
+  assert.equal(job.found, 1);
   assert.equal(saves.at(-1).length, 1);
   assert.equal(engine.remove('missing'), false);
+  assert.equal(job.found, 1);
   engine.add({ ...msg(1, 150), id: 3 }, chat, options, job);
   assert.equal(engine.results.length, 1);
 });
