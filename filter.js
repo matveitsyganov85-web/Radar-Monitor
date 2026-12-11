@@ -1,7 +1,7 @@
 'use strict';
 
 const giftPattern = /(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/([a-z0-9]+-\d+)\b/gi;
-const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|в\s+продаже|wts|selling|for\s+sale)(?!\p{L})/iu;
+const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|в\s+продаже|wts|sell|selling|for\s+sale)(?!\p{L})/iu;
 const contextPattern = /(?:подар|гифт|\bnfts?\b|\bgifts?\b)/iu;
 const MAX_MESSAGE_LENGTH = 200;
 const buyingPattern = /(?<!\p{L})(?:куплю|покупаю|покупаем|скупаю|скупаем|скупка|выкуплю|выкупаю|wtb|buying)(?!\p{L})/iu;
@@ -57,9 +57,10 @@ function matchMessage(message, options = {}) {
     || buyingPattern.test(text) || unrelatedGoods.test(text) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
+  const buyerInvite = /(?<!\p{L})кто(?:-нибудь)?\s+(?:хочет|желает)\s+купить(?!\p{L})/iu.test(text);
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
-  const linkedSale = links.length > 0 && (sale || offers);
+  const linkedSale = links.length > 0 && (sale || offers || buyerInvite);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const mode = options.mode || 'mixed';
   const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale : linkedSale || bareLink || profileSale;
