@@ -9,7 +9,14 @@ let renderedFingerprint = '';
 let renderVersion = 0;
 let pending = false;
 let clearing = false;
-let deferredResults = null;
+let renderedTotal = null;
+let knownResults = new Set();
+let unreadResults;
+try { unreadResults = new Set(JSON.parse(localStorage.getItem('radar-unread-results') || '[]')); }
+catch { unreadResults = new Set(); }
+function saveUnread() {
+  try { localStorage.setItem('radar-unread-results', JSON.stringify([...unreadResults].slice(-5000))); } catch {}
+}
 function showError(message) { $('error').textContent = message || ''; $('error').classList.toggle('hidden', !message); }
 async function api(url, body) {
   const res = await fetch('/api/' + url, { method: body === undefined ? 'GET' : 'POST',
@@ -49,15 +56,28 @@ function createResultCard(item) {
     const card = node('article', undefined, 'panel result');
     const top = node('div', undefined, 'result-top');
     top.append(node('strong', item.chat), node('time', new Date(item.date).toLocaleString('ru-RU')));
+    if (unreadResults.has(item.key)) {
+      const badge = node('button', 'Новое', 'new-result-badge');
+      badge.type = 'button'; badge.setAttribute('aria-label', 'Пометить сообщение прочитанным');
+      card.classList.add('result-unread'); top.append(badge);
+      card.addEventListener('click', () => {
+        unreadResults.delete(item.key); saveUnread();
+        card.classList.remove('result-unread'); badge.remove();
+      });
+    }
     const remove = node('button', 'Удалить', 'link');
-    remove.addEventListener('click', async () => {
+    remove.addEventListener('click', async event => {
+      event.stopPropagation();
       remove.disabled = true; showError('');
       try {
-        await api('remove', { key: item.key });
-        ++renderVersion; deferredResults = null; $('new-results').classList.add('hidden');
+        const response = await api('remove', { key: item.key });
+        ++renderVersion;
+        unreadResults.delete(item.key); saveUnread();
         card.remove(); renderedFingerprint = '';
-        const count = Number($('count').textContent); $('count').textContent = Math.max(0, count - 1);
-        // Other cards stay in place; incoming updates remain deferred while reading.
+        renderedTotal = response.count;
+        $('count').textContent = response.count;
+        $('found').textContent = response.job?.found || 0;
+        await renderResults();
       } catch (error) { showError(error.message); remove.disabled = false; }
     });
     top.append(remove);
@@ -69,8 +89,12 @@ function createResultCard(item) {
     else card.append(node('small', 'Для этой группы прямая ссылка на сообщение недоступна.', 'dim'));
     return card;
 }
-function applyResults(items, total, fingerprint) {
-  deferredResults = null; $('new-results').classList.add('hidden');
+function applyResults(items, total, fingerprint, markNew) {
+  for (const item of items) {
+    if (markNew && !knownResults.has(item.key)) unreadResults.add(item.key);
+    knownResults.add(item.key);
+  }
+  saveUnread(); renderedTotal = total;
   $('count').textContent = total;
   $('more').classList.toggle('hidden', items.length >= total);
   if (renderedFingerprint === fingerprint) return;
@@ -85,15 +109,14 @@ async function renderResults(force = false) {
     const result = await api(`results?offset=${offset}`);
     if (version !== renderVersion || clearing) return;
     items.push(...result.results); total = result.total;
+    // Keep already displayed older cards when new cards arrive above them.
+    if (offset === 0 && renderedTotal !== null && total > renderedTotal) {
+      visible = Math.min(5000, visible + total - renderedTotal);
+    }
     if (items.length >= total) break;
   }
   const fingerprint = JSON.stringify(items.map(item => item.key));
-  if (!force && window.scrollY > 5 && $('results').querySelector('.result') && fingerprint !== renderedFingerprint) {
-    deferredResults = { items, total, fingerprint };
-    $('new-results').classList.remove('hidden');
-    return;
-  }
-  applyResults(items, total, fingerprint);
+  applyResults(items, total, fingerprint, !force && renderedTotal !== null);
 }
 async function refresh(force = false) {
   const next = await api('state');
@@ -137,7 +160,7 @@ $('clear').onclick = async () => {
   try {
     await api('clear', {});
     visible = 100; renderedFingerprint = ''; ++renderVersion;
-    deferredResults = null; $('new-results').classList.add('hidden');
+    unreadResults.clear(); knownResults.clear(); saveUnread(); renderedTotal = 0;
     $('count').textContent = '0'; $('found').textContent = '0'; $('more').classList.add('hidden');
     RadarResults.update($('results'), [], createResultCard, 'Пока нет найденных сообщений.');
   } catch (error) { showError(error.message); }
@@ -145,18 +168,6 @@ $('clear').onclick = async () => {
   try { await refresh(); } catch (error) { showError(error.message); }
 };
 $('more').onclick = () => act(async () => { visible += 100; }, true);
-$('new-results').onclick = () => {
-  if (!deferredResults) return;
-  const { items, total, fingerprint } = deferredResults;
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  applyResults(items, total, fingerprint);
-};
-window.addEventListener('scroll', () => {
-  if (window.scrollY <= 5 && deferredResults) {
-    const { items, total, fingerprint } = deferredResults;
-    applyResults(items, total, fingerprint);
-  }
-}, { passive: true });
 period(24);
 async function poll() {
   try { await refresh(); } catch { $('connection').textContent = 'Программа недоступна'; $('start').disabled = true; showError('Проверь, что окно Radar на ноутбуке открыто.'); }
