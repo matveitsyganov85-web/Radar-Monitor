@@ -209,3 +209,15 @@ test('short fast-sale and below-floor captions qualify only with gift links', ()
     assert.equal(matchMessage({ message: text }), null, text);
   }
 });
+
+test('Cyrillic sell slang qualifies with a gift link and keeps buyer and goods exclusions', () => {
+  const link = 't.me/nft/LovePotion-22485';
+  for (const caption of ['Селл цену пред', 'селл', 'СЕЛЛ']) {
+    const text = caption + ' ' + link;
+    for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: text }, { mode }), caption);
+    assert.ok(matchSavedResult({ text }), caption);
+  }
+  for (const text of ['Селл цену пред', 'Куплю, селл ' + link, 'селл юзы ' + link, 'расселл ' + link]) {
+    assert.equal(matchMessage({ message: text }), null, text);
+  }
+});
