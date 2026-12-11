@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate } = require('node:timers/promises');
-const { SearchEngine } = require('../engine');
+const { SearchEngine, exactMessageKey } = require('../engine');
 const { validateOptions } = require('../server');
 const chat = { id: '-100123', title: 'Тест', entity: {} };
 const msg = (id, date) => ({ id, date, message: `Продам подарок t.me/nft/BigYear-${26697 + id}` });
@@ -97,11 +97,11 @@ test('clear works during live search, resets saved results and continues receivi
 test('exact duplicates across chats are suppressed, while small text differences remain', () => {
   const engine = new SearchEngine({}, [chat], () => {});
   const job = { cancelled: false, found: 0 };
-  const text = 'Продам https://t.me/nft/BigYear-26697';
+  const text = 'Продам монохромный подарок https://t.me/nft/BigYear-26697';
   engine.add({ id: 1, date: 100, message: text }, chat, options, job);
   engine.add({ id: 2, date: 100, message: text }, { ...chat, id: '-100456' }, options, job);
   assert.equal(engine.results.length, 1);
-  for (const [i, variant] of [text + ' ', text.replace('Продам', 'продам'), text + '\n', text.replace('26697', '26698')].entries()) {
+  for (const [i, variant] of [text.replace('монохромный подарок', 'монохромный  подарок'), text.replace('Продам', 'продам'), text + '\nЦена 50', text.replace('26697', '26698')].entries()) {
     engine.add({ id: i + 3, date: 100, message: variant }, chat, options, job);
   }
   assert.equal(engine.results.length, 5);
@@ -119,9 +119,9 @@ test('saved exact duplicates are removed and their text remains blocked after re
     { key: 'b:2', text, linkEntities: [], date: 100 },
     { key: 'c:3', text: text + ' ', linkEntities: [], date: 100 }
   ]);
-  assert.equal(engine.results.length, 2);
+  assert.equal(engine.results.length, 1);
   engine.add({ id: 999, date: 300, message: text }, chat, options, { cancelled: false, found: 0 });
-  assert.equal(engine.results.length, 2);
+  assert.equal(engine.results.length, 1);
 });
 
 test('identical text with different hidden gift links keeps both gifts', () => {
@@ -149,4 +149,35 @@ test('reported JellyBunny duplicate ignores bot link formatting and redundant gi
   assert.equal(engine.results.length, 1);
   engine.add({ id: 20, date: 100, message: text.replace('104461', '104462') }, chat, options, job);
   assert.equal(engine.results.length, 2);
+});
+
+
+test('reported broadcast variants collapse, but different gift, price and conditions remain', () => {
+  const key = text => exactMessageKey({ text });
+  const bunny = 'Продам монохромный подарок на мркт\n\nhttps://t.me/nft/JellyBunny-104461\n';
+  assert.equal(key(bunny + 'Рассылка чеpез @axgux'), key(bunny + 'Передaно через @jruvus'));
+  assert.equal(key(bunny + 'Отпpавлено с помощью @juruvus'), key(bunny));
+  const socks = 'https://t.me/nft/FreshSocks-39219\n';
+  assert.equal(key(socks + 'продаётся'), key(socks + 'продам нфт'));
+  assert.equal(key(socks), key(socks + 'продам нфт'));
+  const medal = 'https://t.me/nft/VictoryMedal-38221 |\nКрипта/тоны\nНе ниже ордера\nПисать лсt.me/tonamra\n\nПродам за 1200₽ https://t.me/nft/LibertyFigure-37516\nПисать в лс @frias';
+  assert.equal(key(medal), key('Курс\n' + medal));
+  assert.notEqual(key(medal), key(medal.replace('1200', '1300')));
+  assert.notEqual(key(medal), key(medal.replace('Не ниже ордера', 'Только рубли')));
+  assert.notEqual(key(socks), key(socks.replace('39219', '39220')));
+});
+
+test('single removal leaves other cards intact, persists it and blocks immediate repeat broadcasts', () => {
+  const saves = [];
+  const engine = new SearchEngine({}, [chat], rows => saves.push([...rows]));
+  const job = { cancelled: false, found: 0 };
+  engine.add(msg(1, 150), chat, options, job);
+  engine.add(msg(2, 150), chat, options, job);
+  assert.equal(engine.remove(chat.id + ':1'), true);
+  assert.equal(engine.results.length, 1);
+  assert.equal(engine.results[0].id, 2);
+  assert.equal(saves.at(-1).length, 1);
+  assert.equal(engine.remove('missing'), false);
+  engine.add({ ...msg(1, 150), id: 3 }, chat, options, job);
+  assert.equal(engine.results.length, 1);
 });
