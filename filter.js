@@ -53,14 +53,19 @@ function extractGiftLinks(message) {
 
 function matchMessage(message, options = {}) {
   const text = message.message || '';
+  // A linked gift can be offered for gift rows or usernames as payment.
+  // Only exempt a complete, explicitly named exchange target list at the end.
+  const exchangeTargets = /(?<!\p{L})обменяю\s+на\s+(?:гифты|подарки|строк[иу]\s+(?:гифтов|подарков))(?:(?:\s*[/,;]\s*|\s+или\s+)(?:гифты|подарки|строк[иу]\s+(?:гифтов|подарков)|юзы|юзернеймы|теги))*[\s.!]*$/iu;
+  const exchange = exchangeTargets.test(text);
+  const offeredGoods = exchange ? text.replace(exchangeTargets, '') : text;
   if (Array.from(text).length > MAX_MESSAGE_LENGTH || isMassAdvertisement(text)
-    || buyingPattern.test(text) || unrelatedGoods.test(text) || unrelatedOffer.test(text)) return null;
+    || buyingPattern.test(text) || unrelatedGoods.test(offeredGoods) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
   const buyerInvite = /(?<!\p{L})кто(?:-нибудь)?\s+(?:хочет|желает)\s+купить(?!\p{L})/iu.test(text);
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
-  const linkedSale = links.length > 0 && (sale || offers || buyerInvite);
+  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const mode = options.mode || 'mixed';
   const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale : linkedSale || bareLink || profileSale;
