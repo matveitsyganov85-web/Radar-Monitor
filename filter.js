@@ -1,6 +1,6 @@
 'use strict';
 
-const giftPattern = /(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/([a-z0-9]+-\d+)\b/gi;
+const giftPattern = /(?:https?:\/\/)?(?:www\.)?t\.me\/(nft\/[a-z0-9]+-\d+|[a-z][a-z0-9_]{3,31}\/c\/[1-9]\d*)\b\/?(?![\w/])/gi;
 const salePattern = /(?<!\p{L})(?:продам|продаю|продаем|прода[её]тся|продаются|купите|в\s+продаже|селл|wts|sell|selling|for\s+sale)(?!\p{L})/iu;
 const contextPattern = /(?:подар|гифт|\bnfts?\b|\bgifts?\b)/iu;
 const MAX_MESSAGE_LENGTH = 200;
@@ -13,13 +13,15 @@ function hasProfileSale(text) {
   return salePattern.test(text) && /(?:подар\p{L}*|гифт\p{L}*|gifts?).{0,70}(?:с|из)\s+(?:(?:моего|своего)\s+)?профил[яь]/iu.test(text);
 }
 
+function stripGiftLinks(text) { return text.replace(giftPattern, ''); }
+
 function isBareGiftLink(message) {
   let rest = message.message || '';
   // Telegram text-link offsets and JS string offsets both use UTF-16 units.
   const entities = (message.entities || []).filter(entity => entity.url && Number.isInteger(entity.offset)
     && Number.isInteger(entity.length) && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset);
   for (const entity of entities) rest = rest.slice(0, entity.offset) + rest.slice(entity.offset + entity.length);
-  rest = rest.replace(giftPattern, '');
+  rest = stripGiftLinks(rest);
   // Currency-only captions still describe the linked gifts, without requiring
   // a sale verb: for example, two gift links followed by "тонн/руб".
   rest = rest.replace(paymentCurrencyPattern, '');
@@ -47,7 +49,7 @@ function isMassAdvertisement(text) {
 function extractGiftLinks(message) {
   const text = message.message || '';
   const entityUrls = (message.entities || []).map(entity => entity.url || '').join(' ');
-  const links = [...(text + ' ' + entityUrls).matchAll(giftPattern)].map(match => `https://t.me/nft/${match[1]}`);
+  const links = [...(text + ' ' + entityUrls).matchAll(giftPattern)].map(match => `https://t.me/${match[1]}`);
   return [...new Map(links.map(url => [url.toLowerCase(), url])).values()];
 }
 
@@ -67,7 +69,8 @@ function matchMessage(message, options = {}) {
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
   const ownedGiftSale = /(?<!\p{L})купите\s+мои\s+(?:нфт|nfts?|подарки|гифты)(?!\p{L})/iu.test(text);
-  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange || quickSale);
+  const folderExchange = links.some(url => /\/c\/\d+$/.test(url)) && /(?<!\p{L})обменяю(?!\p{L})/iu.test(text);
+  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange || quickSale || folderExchange);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const mode = options.mode || 'mixed';
   const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale || ownedGiftSale : linkedSale || bareLink || profileSale || ownedGiftSale;
@@ -86,4 +89,4 @@ function messageLink(chat, messageId) {
   return null;
 }
 
-module.exports = { extractGiftLinks, matchMessage, messageLink, isMassAdvertisement, matchSavedResult, MAX_MESSAGE_LENGTH };
+module.exports = { extractGiftLinks, stripGiftLinks, matchMessage, messageLink, isMassAdvertisement, matchSavedResult, MAX_MESSAGE_LENGTH };
