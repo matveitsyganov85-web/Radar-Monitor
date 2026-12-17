@@ -198,7 +198,7 @@ test('a linked gift offered for gift rows or usernames qualifies without admitti
 
 test('short fast-sale and below-floor captions qualify only with gift links', () => {
   const link = 't.me/nft/DiamondRing-12105';
-  for (const caption of ['тоны, флор, фаст ниже', 'ФАСТ', 'фастом', 'ниже флора', 'ниже флор']) {
+  for (const caption of ['тоны, флор, фаст ниже', 'ФАСТ', 'фастом', 'ниже флора', 'ниже флор', 'по флору', 'ПО ФЛОРУ']) {
     const text = caption + '\n' + link;
     for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: text }, { mode }), caption);
     assert.ok(matchSavedResult({ text }), caption);
@@ -208,6 +208,13 @@ test('short fast-sale and below-floor captions qualify only with gift links', ()
     'продаю юзы ниже флора ' + link, 'завтрак ' + link]) {
     assert.equal(matchMessage({ message: text }), null, text);
   }
+});
+
+test('reported SnoopCigar floor-price listing passes while purchase requests stay excluded', () => {
+  const text = 'по флору\nt.me/nft/SnoopCigar-107471';
+  assert.deepEqual(matchMessage({ message: text }).links, ['https://t.me/nft/SnoopCigar-107471']);
+  assert.equal(matchMessage({ message: 'по флору' }), null);
+  assert.equal(matchMessage({ message: 'Куплю ' + text }), null);
 });
 
 test('Cyrillic sell slang qualifies with a gift link and keeps buyer and goods exclusions', () => {
