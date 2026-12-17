@@ -64,7 +64,7 @@ function matchMessage(message, options = {}) {
     || buyingPattern.test(text) || unrelatedGoods.test(offeredGoods) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
-  const quickSale = /(?<!\p{L})(?:фаст(?:ом)?|ниже\s+флор[а]?)(?!\p{L})/iu.test(text);
+  const quickSale = /(?<!\p{L})(?:фаст(?:ом)?|ниже\s+флор[а]?|по\s+флору)(?!\p{L})/iu.test(text);
   const buyerInvite = /(?<!\p{L})кто(?:-нибудь)?\s+(?:хочет|желает)\s+купить(?!\p{L})/iu.test(text);
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
