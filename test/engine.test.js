@@ -222,3 +222,18 @@ test('folder links share deduplication across plain and hidden URLs but keep sep
   assert.equal(exactMessageKey(plain), exactMessageKey(hidden));
   assert.notEqual(exactMessageKey(plain), exactMessageKey({ message: 'Продам https://t.me/rosysettt/c/2' }));
 });
+
+test('identical text and gift stay unique when the same visible label is linked differently', () => {
+  const engine = new SearchEngine({}, [chat], () => {});
+  const job = { cancelled: false, found: 0 };
+  const text = 'Продам подарок, цена 10 TON';
+  const url = 'https://t.me/nft/BigYear-26697';
+  const entities = [{ url, offset: 7, length: 7 }];
+  engine.add({ id: 1, date: 100, message: text, entities }, chat, options, job);
+  engine.add({ id: 2, date: 101, message: text, entities: [{ url, offset: 0, length: 14 }] }, { ...chat, id: '-100456' }, options, job);
+  assert.equal(engine.results.length, 1);
+  assert.equal(job.found, 1);
+  const first = engine.results[0];
+  engine.restoreResults([first, { ...first, key: 'other:2', linkEntities: [{ url }] }]);
+  assert.deepEqual(engine.results, [first]);
+});
