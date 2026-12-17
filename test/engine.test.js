@@ -108,7 +108,7 @@ test('exact duplicates across chats are suppressed, while small text differences
   assert.equal(job.found, 5);
   engine.clear();
   engine.add({ id: 10, date: 100, message: text }, chat, options, job);
-  assert.equal(engine.results.length, 1);
+  assert.equal(engine.results.length, 0);
 });
 
 test('saved exact duplicates are removed and their text remains blocked after restart', () => {
@@ -192,7 +192,7 @@ test('individual deletions stay suppressed after clear, cross-chat reposts and r
   engine.add(original, chat, options, job);
   const saved = [...engine.results];
   assert.equal(engine.remove(saved[0].key), true);
-  assert.equal(deleted.length, 1);
+  assert.equal(deleted.length, 2);
   assert.match(deleted[0], /^[a-f0-9]{64}$/);
   engine.clear();
   engine.add({ ...original, id: 2 }, { ...chat, id: '-100999' }, options, job);
@@ -236,4 +236,22 @@ test('identical text and gift stay unique when the same visible label is linked 
   const first = engine.results[0];
   engine.restoreResults([first, { ...first, key: 'other:2', linkEntities: [{ url }] }]);
   assert.deepEqual(engine.results, [first]);
+});
+
+ test('clearing persists fingerprints and blocks cross-chat reposts after restart', () => {
+  let deleted = [];
+  const engine = new SearchEngine({}, [chat], () => {}, { saveDeleted: values => { deleted = values; } });
+  const job = { cancelled: false, found: 0 };
+  const original = msg(1, 150);
+  engine.add(original, chat, options, job);
+  const stale = [...engine.results];
+  engine.clear();
+  engine.add({ ...original, id: 2 }, { ...chat, id: '-100456' }, options, job);
+  assert.equal(engine.results.length, 0);
+  const restarted = new SearchEngine({}, [chat], () => {}, { deleted });
+  restarted.restoreResults(stale);
+  restarted.add({ ...original, id: 3 }, chat, options, job);
+  assert.equal(restarted.results.length, 0);
+  restarted.add({ ...original, id: 4, message: original.message + ' Цена 50' }, chat, options, job);
+  assert.equal(restarted.results.length, 1);
 });
