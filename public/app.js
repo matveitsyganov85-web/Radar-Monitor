@@ -106,17 +106,13 @@ function applyResults(items, total, fingerprint, markNew) {
 }
 async function renderResults(force = false) {
   const version = ++renderVersion;
-  const items = [];
-  let total = 0;
-  for (let offset = 0; offset < visible; offset += 100) {
-    const result = await api(`results?offset=${offset}`);
-    if (version !== renderVersion || clearing) return;
-    items.push(...result.results); total = result.total;
-    // Keep already displayed older cards when new cards arrive above them.
-    if (offset === 0 && renderedTotal !== null && total > renderedTotal) {
-      visible = Math.min(5000, visible + total - renderedTotal);
-    }
-    if (items.length >= total) break;
+  const query = new URLSearchParams({ limit: visible });
+  // Keep the older cards in view when new results arrive above them.
+  if (renderedTotal !== null) query.set('previousTotal', renderedTotal);
+  const { results: items, total } = await api(`results?${query}`);
+  if (version !== renderVersion || clearing) return;
+  if (renderedTotal !== null && total > renderedTotal) {
+    visible = Math.min(5000, visible + total - renderedTotal);
   }
   const fingerprint = JSON.stringify(items.map(item => item.key));
   applyResults(items, total, fingerprint, !force && renderedTotal !== null);
