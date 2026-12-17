@@ -2,6 +2,7 @@
 const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks } = require('./filter');
 const { createHash } = require('node:crypto');
 const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
+const literalDeletionKey = item => createHash('sha256').update('literal:' + exactMessageKey(item, true)).digest('hex');
 
 function exactMessageKey(item, literal = false) {
   const text = item.text ?? item.message ?? '';
@@ -46,7 +47,7 @@ class SearchEngine {
     if (!match) return;
     const textKey = exactMessageKey(message);
     const literalKey = exactMessageKey(message, true);
-    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(message))) return;
+    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(message)) || this.deleted.has(literalDeletionKey(message))) return;
     this.keys.add(key);
     this.textKeys.add(textKey);
     this.literalKeys.add(literalKey);
@@ -57,6 +58,7 @@ class SearchEngine {
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.results[mid].date >= result.date) lo = mid + 1; else hi = mid; }
     this.results.splice(lo, 0, result);
     if (this.results.length > 5000) {
+      this.archive([this.results[this.results.length - 1]]);
       const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(exactMessageKey(removed));
       this.literalKeys.delete(exactMessageKey(removed, true));
       this.resultJobs.delete(removed.key);
@@ -138,7 +140,17 @@ class SearchEngine {
       job.status = 'stopped'; job.finishedAt = Date.now();
     } else job.status = 'stopping';
   }
+  archive(rows) {
+    const deleted = new Set(this.deleted);
+    for (const row of rows) {
+      deleted.add(deletionKey(row));
+      deleted.add(literalDeletionKey(row));
+    }
+    this.saveDeleted([...deleted]);
+    this.deleted = deleted;
+  }
   clear() {
+    this.archive(this.results);
     this.results = []; this.keys.clear(); this.textKeys.clear(); this.literalKeys.clear();
     this.resultJobs.clear();
     if (this.job) this.job.found = 0;
@@ -147,11 +159,7 @@ class SearchEngine {
   remove(key) {
     const index = this.results.findIndex(row => row.key === key);
     if (index < 0) return false;
-    const deleted = new Set(this.deleted);
-    deleted.add(deletionKey(this.results[index]));
-    // Persist the suppression before reporting a successful removal.
-    this.saveDeleted([...deleted]);
-    this.deleted = deleted;
+    this.archive([this.results[index]]);
     const [row] = this.results.splice(index, 1);
     const job = this.resultJobs.get(row.key);
     if (job) job.found = Math.max(0, job.found - 1);
@@ -166,7 +174,7 @@ class SearchEngine {
     for (const row of rows) {
       const identity = exactMessageKey(row);
       const literalKey = exactMessageKey(row, true);
-      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(row))) continue;
+      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(row)) || this.deleted.has(literalDeletionKey(row))) continue;
       this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity); this.literalKeys.add(literalKey);
       if (this.results.length === 5000) break;
     }
