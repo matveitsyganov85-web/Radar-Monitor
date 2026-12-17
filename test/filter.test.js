@@ -264,3 +264,20 @@ test('gift folder profile links qualify for short sale and exchange listings', (
     assert.equal(matchMessage({ message: text }), null, text);
   }
 });
+
+test('keeps independently priced gifts with a trailing username sale', () => {
+  const gifts = [
+    'https://t.me/nft/SwissWatch-9878 - 165 тон',
+    'https://t.me/nft/MoodPack-169295 - 14 тон',
+    'https://t.me/nft/EasterEgg-15007 - 12 тон'
+  ];
+  const usernames = 'сейл юзы с профиля по 10 тон';
+  const text = [...gifts, usernames].join('\n');
+  for (const mode of ['mixed', 'sale', 'links']) {
+    assert.equal(matchMessage({ message: text }, { mode }).links.length, 3);
+    assert.equal(matchMessage({ message: usernames }, { mode }), null);
+    assert.equal(matchMessage({ message: 't.me/nft/SwissWatch-9878\n' + usernames }, { mode }), null);
+    assert.equal(matchMessage({ message: 'Куплю ' + text }, { mode }), null);
+  }
+  assert.equal(matchSavedResult({ text }).links.length, 3);
+});
