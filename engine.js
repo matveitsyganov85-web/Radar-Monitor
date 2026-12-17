@@ -3,10 +3,11 @@ const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks } = require(
 const { createHash } = require('node:crypto');
 const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
 
-function exactMessageKey(item) {
+function exactMessageKey(item, literal = false) {
   const text = item.text ?? item.message ?? '';
   const entities = item.linkEntities || item.entities || [];
   const urls = [...new Set([...extractGiftLinks({ message: text, entities }), ...(item.links || [])].map(url => url.toLowerCase()))].sort();
+  if (literal) return JSON.stringify([text, urls]);
   let body = text;
   for (const entity of entities.filter(entity => entity.url && Number.isInteger(entity.offset) && Number.isInteger(entity.length)
     && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset)) {
@@ -34,6 +35,7 @@ class SearchEngine {
     this.resultJobs = new Map();
     this.keys = new Set();
     this.textKeys = new Set();
+    this.literalKeys = new Set();
     this.job = null;
     this.timer = null;
   }
@@ -41,10 +43,13 @@ class SearchEngine {
     if (job.cancelled) return;
     const match = matchMessage(message, options);
     const key = `${chat.id}:${message.id}`;
+    if (!match) return;
     const textKey = exactMessageKey(message);
-    if (!match || this.keys.has(key) || this.textKeys.has(textKey) || this.deleted.has(deletionKey(message))) return;
+    const literalKey = exactMessageKey(message, true);
+    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(message))) return;
     this.keys.add(key);
     this.textKeys.add(textKey);
+    this.literalKeys.add(literalKey);
     const result = { key, id: message.id, chatId: chat.id, chat: chat.title,
       date: Number(message.date) * 1000, text: message.message || '', url: messageLink(chat, message.id),
       linkEntities: (message.entities || []).filter(entity => entity.url).map(entity => ({ url: entity.url, offset: entity.offset, length: entity.length })), ...match };
@@ -53,6 +58,7 @@ class SearchEngine {
     this.results.splice(lo, 0, result);
     if (this.results.length > 5000) {
       const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(exactMessageKey(removed));
+      this.literalKeys.delete(exactMessageKey(removed, true));
       this.resultJobs.delete(removed.key);
     }
     job.found++;
@@ -133,7 +139,7 @@ class SearchEngine {
     } else job.status = 'stopping';
   }
   clear() {
-    this.results = []; this.keys.clear(); this.textKeys.clear();
+    this.results = []; this.keys.clear(); this.textKeys.clear(); this.literalKeys.clear();
     this.resultJobs.clear();
     if (this.job) this.job.found = 0;
     this.save([]);
@@ -155,12 +161,13 @@ class SearchEngine {
     return true;
   }
   restoreResults(rows) {
-    this.results = []; this.keys.clear(); this.textKeys.clear();
+    this.results = []; this.keys.clear(); this.textKeys.clear(); this.literalKeys.clear();
     this.resultJobs.clear();
     for (const row of rows) {
       const identity = exactMessageKey(row);
-      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.deleted.has(deletionKey(row))) continue;
-      this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity);
+      const literalKey = exactMessageKey(row, true);
+      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(row))) continue;
+      this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity); this.literalKeys.add(literalKey);
       if (this.results.length === 5000) break;
     }
   }
