@@ -173,7 +173,10 @@ async function main() {
         });
         if (req.method === 'GET' && url.pathname === '/api/results') {
           const offset = Math.max(0, Math.min(5000, Number(url.searchParams.get('offset')) || 0));
-          return send(res, 200, { results: engine.results.slice(offset, offset + 100), total: engine.results.length });
+          const growth = url.searchParams.has('previousTotal')
+            ? Math.max(0, engine.results.length - (Number(url.searchParams.get('previousTotal')) || 0)) : 0;
+          const limit = Math.max(1, Math.min(5000, (Number(url.searchParams.get('limit')) || 100) + growth));
+          return send(res, 200, { results: engine.results.slice(offset, offset + limit), total: engine.results.length });
         }
         if (req.method === 'POST' && url.pathname === '/api/start') {
           const options = validateOptions(await bodyJson(req));
