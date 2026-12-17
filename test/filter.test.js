@@ -129,15 +129,23 @@ test('hidden gift links and stored results retain the same strict rules', () => 
 
 test('gift links with currency-only captions qualify, including the reported missed message', () => {
   const links = 'https://t.me/nft/TimelessBook-41799\n\nhttps://t.me/nft/LolPop-146635\n';
-  for (const caption of ['тонн/руб', 'TON / RUB', 'тон / ₽', 'GRAM / USDT']) {
+  for (const caption of ['тонн/руб', 'TON / RUB', 'тон / ₽', 'GRAM / USDT', '₽ / тон']) {
     const text = links + caption;
     assert.ok(matchMessage({ message: text }), caption);
     assert.ok(matchMessage({ message: text }, { mode: 'links' }), caption);
+    assert.ok(matchMessage({ message: text }, { mode: 'sale' }), caption);
     assert.ok(matchSavedResult({ text }), caption);
   }
   assert.equal(matchMessage({ message: links + 'скупаю за тон/руб' }), null);
   assert.equal(matchMessage({ message: links + 'не знаешь где купить звезды дешево' }), null);
   assert.equal(matchMessage({ message: links + 'посмотри эту коллекцию' }), null);
+});
+
+test('reported SurgeBoard currency caption passes sale mode without admitting bare links or buying', () => {
+  const link = 't.me/nft/SurgeBoard-23736';
+  for (const mode of ['mixed', 'sale', 'links']) assert.ok(matchMessage({ message: link + ' \n₽ / тон' }, { mode }));
+  assert.equal(matchMessage({ message: link }, { mode: 'sale' }), null);
+  assert.equal(matchMessage({ message: 'Куплю ' + link + ' ₽ / тон' }, { mode: 'sale' }), null);
 });
 
 test('gift links with HTTPS, without scheme, Markdown wrappers and Telegram text entities are accepted', () => {
