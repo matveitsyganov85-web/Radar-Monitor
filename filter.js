@@ -72,8 +72,10 @@ function matchMessage(message, options = {}) {
   const folderExchange = links.some(url => /\/c\/\d+$/.test(url)) && /(?<!\p{L})обменяю(?!\p{L})/iu.test(text);
   const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange || quickSale || folderExchange);
   const bareLink = links.length > 0 && isBareGiftLink(message);
+  const caption = stripGiftLinks(text);
+  const currencyCaption = bareLink && (caption.match(paymentCurrencyPattern) !== null || /[₽$€]/u.test(caption));
   const mode = options.mode || 'mixed';
-  const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale || ownedGiftSale : linkedSale || bareLink || profileSale || ownedGiftSale;
+  const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale || ownedGiftSale || currencyCaption : linkedSale || bareLink || profileSale || ownedGiftSale;
   const keywords = (options.keywords || []).map(word => word.trim().toLowerCase()).filter(Boolean);
   if (!matched || (keywords.length && !keywords.some(word => (text + ' ' + links.join(' ')).toLowerCase().includes(word)))) return null;
   return { links, reason: linkedSale ? offers && !sale ? 'Предложения по подарку' : 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : ownedGiftSale ? 'Продажа своих подарков' : 'Ссылка на подарок' };
