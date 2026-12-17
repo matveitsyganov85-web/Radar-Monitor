@@ -53,6 +53,18 @@ function extractGiftLinks(message) {
   return [...new Map(links.map(url => [url.toLowerCase(), url])).values()];
 }
 
+const usernameSaleLine = /^(?:сейл|селл|sell|продам|продаю)\s+(?:юзы|юзернеймы|usernames?)\s+(?:с|из)\s+профиля\s+по\s+/iu;
+const pricedLine = new RegExp(String.raw`^\s*[-–—:=]?\s*\d+(?:[.,]\d+)?\s*(?:${paymentCurrencyPattern.source}|[₽$€])\s*[.!]?\s*$`, 'iu');
+
+function hasPricedGiftsWithUsernameSale(text) {
+  const lines = text.trim().split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
+  const lastLine = lines.pop() || '';
+  if (!usernameSaleLine.test(lastLine) || !pricedLine.test(lastLine.replace(usernameSaleLine, ''))) return false;
+  return lines.length > 0 && lines.every(line =>
+    extractGiftLinks({ message: line }).some(url => /^https:\/\/t\.me\/nft\//i.test(url))
+    && pricedLine.test(stripGiftLinks(line)));
+}
+
 function matchMessage(message, options = {}) {
   const text = message.message || '';
   // A linked gift can be offered for gift rows or usernames as payment.
@@ -60,8 +72,9 @@ function matchMessage(message, options = {}) {
   const exchangeTargets = /(?<!\p{L})обменяю\s+на\s+(?:гифты|подарки|строк[иу]\s+(?:гифтов|подарков))(?:(?:\s*[/,;]\s*|\s+или\s+)(?:гифты|подарки|строк[иу]\s+(?:гифтов|подарков)|юзы|юзернеймы|теги))*[\s.!]*$/iu;
   const exchange = exchangeTargets.test(text);
   const offeredGoods = exchange ? text.replace(exchangeTargets, '') : text;
+  const pricedGifts = hasPricedGiftsWithUsernameSale(text);
   if (Array.from(text).length > MAX_MESSAGE_LENGTH || isMassAdvertisement(text)
-    || buyingPattern.test(text) || unrelatedGoods.test(offeredGoods) || unrelatedOffer.test(text)) return null;
+    || buyingPattern.test(text) || (unrelatedGoods.test(offeredGoods) && !pricedGifts) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
   const quickSale = /(?<!\p{L})(?:фаст(?:ом)?|ниже\s+флор[а]?|по\s+флору)(?!\p{L})/iu.test(text);
@@ -70,7 +83,7 @@ function matchMessage(message, options = {}) {
   const profileSale = hasProfileSale(text);
   const ownedGiftSale = /(?<!\p{L})купите\s+мои\s+(?:нфт|nfts?|подарки|гифты)(?!\p{L})/iu.test(text);
   const folderExchange = links.some(url => /\/c\/\d+$/.test(url)) && /(?<!\p{L})обменяю(?!\p{L})/iu.test(text);
-  const linkedSale = links.length > 0 && (sale || offers || buyerInvite || exchange || quickSale || folderExchange);
+  const linkedSale = links.length > 0 && (pricedGifts || sale || offers || buyerInvite || exchange || quickSale || folderExchange);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const caption = stripGiftLinks(text);
   const currencyCaption = bareLink && (caption.match(paymentCurrencyPattern) !== null || /[₽$€]/u.test(caption));
