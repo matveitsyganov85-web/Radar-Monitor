@@ -281,3 +281,16 @@ test('keeps independently priced gifts with a trailing username sale', () => {
   }
   assert.equal(matchSavedResult({ text }).links.length, 3);
 });
+
+test('collecting offers for NFTs with floor or last offer qualifies without a link', () => {
+  const text = 'Собираю офферы на нфт\nМонохром\nФлор 215\nласт оффер 205';
+  for (const mode of ['mixed', 'sale']) assert.equal(matchMessage({ message: text }, { mode }).reason, 'Предложения по подарку');
+  assert.ok(matchSavedResult({ text }));
+  assert.equal(matchMessage({ message: text }, { mode: 'links' }), null);
+  assert.ok(matchMessage({ message: text + '\nhttps://t.me/nft/SwissWatch-9878' }, { mode: 'links' }));
+  assert.ok(matchMessage({ message: 'Собираю офферы на NFT\nФлор: 215' }));
+  assert.ok(matchMessage({ message: 'Собираю офферы на подарок\nласт оффер 205' }));
+  for (const value of ['Собираю офферы на юзы\nФлор 215', 'Куплю ' + text, text + '\nпродаю аккаунты', 'Собираю офферы на нфт']) {
+    assert.equal(matchMessage({ message: value }), null, value);
+  }
+});

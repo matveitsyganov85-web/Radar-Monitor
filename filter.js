@@ -82,16 +82,18 @@ function matchMessage(message, options = {}) {
   const offers = /(?<!\p{L})(?:предлог|предлаг|предлагай(?:те)?|предложени[яе]|предлы?|оффер[ыа]?)[\s,.:;—-]*(?:в\s*)?(?:лс|личк[ауе]|личные\s+сообщения)(?!\p{L})/iu.test(text);
   const profileSale = hasProfileSale(text);
   const ownedGiftSale = /(?<!\p{L})купите\s+мои\s+(?:нфт|nfts?|подарки|гифты)(?!\p{L})/iu.test(text);
+  const collectingGiftOffers = /(?<!\p{L})собираю\s+офферы\s+на\s+(?:нфт|nfts?|подар\p{L}*|гифт\p{L}*)(?!\p{L})/iu.test(text)
+    && /(?<!\p{L})(?:флор|floor|ласт\s+оффер|last\s+offer)\s*[:=–—-]?\s*\d+(?:[.,]\d+)?/iu.test(text);
   const folderExchange = links.some(url => /\/c\/\d+$/.test(url)) && /(?<!\p{L})обменяю(?!\p{L})/iu.test(text);
-  const linkedSale = links.length > 0 && (pricedGifts || sale || offers || buyerInvite || exchange || quickSale || folderExchange);
+  const linkedSale = links.length > 0 && (pricedGifts || sale || offers || buyerInvite || exchange || quickSale || folderExchange || collectingGiftOffers);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const caption = stripGiftLinks(text);
   const currencyCaption = bareLink && (caption.match(paymentCurrencyPattern) !== null || /[₽$€]/u.test(caption));
   const mode = options.mode || 'mixed';
-  const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale || ownedGiftSale || currencyCaption : linkedSale || bareLink || profileSale || ownedGiftSale;
+  const matched = mode === 'links' ? linkedSale || bareLink : mode === 'sale' ? linkedSale || profileSale || ownedGiftSale || collectingGiftOffers || currencyCaption : linkedSale || bareLink || profileSale || ownedGiftSale || collectingGiftOffers;
   const keywords = (options.keywords || []).map(word => word.trim().toLowerCase()).filter(Boolean);
   if (!matched || (keywords.length && !keywords.some(word => (text + ' ' + links.join(' ')).toLowerCase().includes(word)))) return null;
-  return { links, reason: linkedSale ? offers && !sale ? 'Предложения по подарку' : 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : ownedGiftSale ? 'Продажа своих подарков' : 'Ссылка на подарок' };
+  return { links, reason: collectingGiftOffers ? 'Предложения по подарку' : linkedSale ? offers && !sale ? 'Предложения по подарку' : 'Продажа подарка по ссылке' : profileSale ? 'Продажа подарков с профиля' : ownedGiftSale ? 'Продажа своих подарков' : 'Ссылка на подарок' };
 }
 
 function matchSavedResult(item) {
