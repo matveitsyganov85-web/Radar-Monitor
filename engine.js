@@ -6,6 +6,11 @@ const literalDeletionKey = item => createHash('sha256').update('literal:' + exac
 const normalizedDeletionKey = item => createHash('sha256').update('normalized:' + normalizedMessageKey(item)).digest('hex');
 const normalizedLiteralDeletionKey = item => createHash('sha256').update('normalized-literal:' + normalizedMessageKey(item, true)).digest('hex');
 
+function isProfileListing(item) {
+  const text = item.text ?? item.message ?? '';
+  return hasProfileSale(text) && !(item.links || extractGiftLinks({ message: text, entities: item.linkEntities || item.entities })).length;
+}
+
 function normalizedMessageKey(item, literal = false) {
   const [body, urls, ...scope] = JSON.parse(exactMessageKey(item, literal));
   return JSON.stringify([body.normalize('NFC').replace(/[\u200b\u2060\ufeff\ufe0e\ufe0f]/gu, '')
@@ -49,6 +54,7 @@ class SearchEngine {
     this.keys = new Set();
     this.textKeys = new Set();
     this.literalKeys = new Set();
+    this.sessionProfileKeys = new Set();
     this.job = null;
     this.timer = null;
   }
@@ -59,10 +65,18 @@ class SearchEngine {
     if (!match) return;
     const textKey = normalizedMessageKey(message);
     const literalKey = normalizedMessageKey(message, true);
-    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.wasDeleted(message)) return;
+    const profile = isProfileListing(message);
+    if (this.keys.has(key) || (profile
+      ? this.sessionProfileKeys.has('text:' + textKey) || this.sessionProfileKeys.has('literal:' + literalKey)
+      : this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.wasDeleted(message))) return;
     this.keys.add(key);
-    this.textKeys.add(textKey);
-    this.literalKeys.add(literalKey);
+    if (profile) {
+      this.sessionProfileKeys.add('text:' + textKey);
+      this.sessionProfileKeys.add('literal:' + literalKey);
+    } else {
+      this.textKeys.add(textKey);
+      this.literalKeys.add(literalKey);
+    }
     const result = { key, id: message.id, chatId: chat.id, chat: chat.title,
       senderId: message.senderId == null ? null : String(message.senderId),
       date: Number(message.date) * 1000, text: message.message || '', url: messageLink(chat, message.id),
@@ -156,13 +170,20 @@ class SearchEngine {
   archive(rows) {
     const deleted = new Set(this.deleted);
     for (const row of rows) {
+      if (isProfileListing(row)) {
+        this.sessionProfileKeys.add('text:' + normalizedMessageKey(row));
+        this.sessionProfileKeys.add('literal:' + normalizedMessageKey(row, true));
+        continue;
+      }
       deleted.add(deletionKey(row));
       deleted.add(literalDeletionKey(row));
       deleted.add(normalizedDeletionKey(row));
       deleted.add(normalizedLiteralDeletionKey(row));
     }
-    this.saveDeleted([...deleted]);
-    this.deleted = deleted;
+    if (deleted.size !== this.deleted.size) {
+      this.saveDeleted([...deleted]);
+      this.deleted = deleted;
+    }
   }
   wasDeleted(row) {
     return this.deleted.has(deletionKey(row)) || this.deleted.has(literalDeletionKey(row))
@@ -183,7 +204,7 @@ class SearchEngine {
     const job = this.resultJobs.get(row.key);
     if (job) job.found = Math.max(0, job.found - 1);
     this.resultJobs.delete(row.key);
-    // Individual deletions survive clearing results and restarting the app.
+    // Concrete listings stay archived across restarts; profile listings only for this session.
     this.save(this.results);
     return true;
   }
@@ -193,8 +214,10 @@ class SearchEngine {
     for (const row of rows) {
       const identity = normalizedMessageKey(row);
       const literalKey = normalizedMessageKey(row, true);
-      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.wasDeleted(row)) continue;
-      this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity); this.literalKeys.add(literalKey);
+      const profile = isProfileListing(row);
+      if (this.keys.has(row.key) || (!profile && (this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.wasDeleted(row)))) continue;
+      this.results.push(row); this.keys.add(row.key);
+      if (!profile) { this.textKeys.add(identity); this.literalKeys.add(literalKey); }
       if (this.results.length === 5000) break;
     }
   }
