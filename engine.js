@@ -3,6 +3,14 @@ const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks } = require(
 const { createHash } = require('node:crypto');
 const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
 const literalDeletionKey = item => createHash('sha256').update('literal:' + exactMessageKey(item, true)).digest('hex');
+const normalizedDeletionKey = item => createHash('sha256').update('normalized:' + normalizedMessageKey(item)).digest('hex');
+const normalizedLiteralDeletionKey = item => createHash('sha256').update('normalized-literal:' + normalizedMessageKey(item, true)).digest('hex');
+
+function normalizedMessageKey(item, literal = false) {
+  const [body, urls] = JSON.parse(exactMessageKey(item, literal));
+  return JSON.stringify([body.normalize('NFC').replace(/[\u200b\u2060\ufeff\ufe0e\ufe0f]/gu, '')
+    .replace(/\s+/gu, ' ').trim().toLowerCase(), urls]);
+}
 
 function exactMessageKey(item, literal = false) {
   const text = item.text ?? item.message ?? '';
@@ -45,9 +53,9 @@ class SearchEngine {
     const match = matchMessage(message, options);
     const key = `${chat.id}:${message.id}`;
     if (!match) return;
-    const textKey = exactMessageKey(message);
-    const literalKey = exactMessageKey(message, true);
-    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(message)) || this.deleted.has(literalDeletionKey(message))) return;
+    const textKey = normalizedMessageKey(message);
+    const literalKey = normalizedMessageKey(message, true);
+    if (this.keys.has(key) || this.textKeys.has(textKey) || this.literalKeys.has(literalKey) || this.wasDeleted(message)) return;
     this.keys.add(key);
     this.textKeys.add(textKey);
     this.literalKeys.add(literalKey);
@@ -59,8 +67,8 @@ class SearchEngine {
     this.results.splice(lo, 0, result);
     if (this.results.length > 5000) {
       this.archive([this.results[this.results.length - 1]]);
-      const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(exactMessageKey(removed));
-      this.literalKeys.delete(exactMessageKey(removed, true));
+      const removed = this.results.pop(); this.keys.delete(removed.key); this.textKeys.delete(normalizedMessageKey(removed));
+      this.literalKeys.delete(normalizedMessageKey(removed, true));
       this.resultJobs.delete(removed.key);
     }
     job.found++;
@@ -145,9 +153,15 @@ class SearchEngine {
     for (const row of rows) {
       deleted.add(deletionKey(row));
       deleted.add(literalDeletionKey(row));
+      deleted.add(normalizedDeletionKey(row));
+      deleted.add(normalizedLiteralDeletionKey(row));
     }
     this.saveDeleted([...deleted]);
     this.deleted = deleted;
+  }
+  wasDeleted(row) {
+    return this.deleted.has(deletionKey(row)) || this.deleted.has(literalDeletionKey(row))
+      || this.deleted.has(normalizedDeletionKey(row)) || this.deleted.has(normalizedLiteralDeletionKey(row));
   }
   clear() {
     this.archive(this.results);
@@ -172,9 +186,9 @@ class SearchEngine {
     this.results = []; this.keys.clear(); this.textKeys.clear(); this.literalKeys.clear();
     this.resultJobs.clear();
     for (const row of rows) {
-      const identity = exactMessageKey(row);
-      const literalKey = exactMessageKey(row, true);
-      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.deleted.has(deletionKey(row)) || this.deleted.has(literalDeletionKey(row))) continue;
+      const identity = normalizedMessageKey(row);
+      const literalKey = normalizedMessageKey(row, true);
+      if (this.keys.has(row.key) || this.textKeys.has(identity) || this.literalKeys.has(literalKey) || this.wasDeleted(row)) continue;
       this.results.push(row); this.keys.add(row.key); this.textKeys.add(identity); this.literalKeys.add(literalKey);
       if (this.results.length === 5000) break;
     }

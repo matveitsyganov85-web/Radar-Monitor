@@ -94,7 +94,7 @@ test('clear works during live search, resets saved results and continues receivi
   } finally { engine.stop(); }
 });
 
-test('exact duplicates across chats are suppressed, while small text differences remain', () => {
+test('duplicates across chats ignore spacing and case while different conditions remain', () => {
   const engine = new SearchEngine({}, [chat], () => {});
   const job = { cancelled: false, found: 0 };
   const text = 'Продам монохромный подарок https://t.me/nft/BigYear-26697';
@@ -104,8 +104,8 @@ test('exact duplicates across chats are suppressed, while small text differences
   for (const [i, variant] of [text.replace('монохромный подарок', 'монохромный  подарок'), text.replace('Продам', 'продам'), text + '\nЦена 50', text.replace('26697', '26698')].entries()) {
     engine.add({ id: i + 3, date: 100, message: variant }, chat, options, job);
   }
-  assert.equal(engine.results.length, 5);
-  assert.equal(job.found, 5);
+  assert.equal(engine.results.length, 3);
+  assert.equal(job.found, 3);
   engine.clear();
   engine.add({ id: 10, date: 100, message: text }, chat, options, job);
   assert.equal(engine.results.length, 0);
@@ -192,7 +192,7 @@ test('individual deletions stay suppressed after clear, cross-chat reposts and r
   engine.add(original, chat, options, job);
   const saved = [...engine.results];
   assert.equal(engine.remove(saved[0].key), true);
-  assert.equal(deleted.length, 2);
+  assert.equal(deleted.length, 4);
   assert.match(deleted[0], /^[a-f0-9]{64}$/);
   engine.clear();
   engine.add({ ...original, id: 2 }, { ...chat, id: '-100999' }, options, job);
@@ -202,6 +202,8 @@ test('individual deletions stay suppressed after clear, cross-chat reposts and r
   assert.equal(restarted.results.length, 0, 'stale saved results cannot restore a deleted listing');
   restarted.add({ ...original, id: 3 }, chat, options, job);
   assert.equal(restarted.results.length, 0);
+  restarted.add({ ...original, id: 5, message: original.message.toUpperCase().replace(/ /g, '  ') }, { ...chat, id: '-100999' }, options, job);
+  assert.equal(restarted.results.length, 0, 'formatting-only repost remains blocked after restart');
   restarted.add({ ...original, id: 4, message: original.message + ' Цена 50' }, chat, options, job);
   assert.equal(restarted.results.length, 1, 'different terms remain eligible');
 });

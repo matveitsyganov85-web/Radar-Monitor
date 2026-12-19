@@ -167,7 +167,7 @@ document.querySelectorAll('[data-hours]').forEach(button => button.onclick = () 
 ['from', 'to'].forEach(id => $(id).oninput = () => document.querySelectorAll('[data-hours]').forEach(b => b.classList.remove('active')));
 $('start').onclick = () => act(async () => {
   pending = true; $('start').disabled = true;
-  try { await api('start', { kind, chatIds: [...selected], mode: $('mode').value,
+  try { await api('start', { kind, chatIds: [...selected], mode: 'mixed',
     from: new Date($('from').value).getTime(), to: new Date($('to').value).getTime() + 59999, minutes: Number($('minutes').value),
     maxPerChat: Number($('limit').value), keywords: $('keywords').value.split(',').map(s => s.trim()).filter(Boolean) }); }
   finally { pending = false; $('start').disabled = false; }
