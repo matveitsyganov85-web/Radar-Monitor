@@ -66,6 +66,32 @@ function hasPricedGiftsWithUsernameSale(text) {
     && pricedLine.test(stripGiftLinks(line)));
 }
 
+const multiGiftTerms = new RegExp(String.raw`^\d+(?:[.,]\d+)?\s*(?:${paymentCurrencyPattern.source}|[₽$€])(?:\s*,\s*(?:\d+(?:[.,]\d+)?\s+если\s+зв[её]зды\s+ваши|без\s+торга|бч\s*\/\s*выведу\s+в\s+тг\s+вам))*[.!]?$`, 'iu');
+const perGiftOffers = /^(?:предлог(?:и)?|предлагайте|предлы?|офферы|предложения)\s+за\s+каждый[.!]?$/iu;
+
+function hasMultipleGiftTerms(text) {
+  // Telegram text entities do not contain Markdown wrappers, but pasted
+  // listings may still include them.
+  const lines = text.replace(/&#x20;|&nbsp;/gi, ' ').split(/\r?\n/u);
+  const gifts = new Set();
+  let pending = false;
+  for (const raw of lines) {
+    const line = raw.replace(/[*\\]/g, '').trim();
+    if (!line) continue;
+    const links = extractGiftLinks({ message: line });
+    if (links.length) {
+      if (links.some(url => !/^https:\/\/t\.me\/nft\//i.test(url))) return false;
+      links.forEach(url => gifts.add(url.toLowerCase()));
+      pending = true;
+    }
+    const caption = stripGiftLinks(line).replace(/[\[\]()]/g, '').trim();
+    if (!caption && links.length) continue;
+    if (!pending || !(multiGiftTerms.test(caption) || perGiftOffers.test(caption))) return false;
+    pending = false;
+  }
+  return gifts.size >= 2 && !pending;
+}
+
 function matchMessage(message, options = {}) {
   const text = message.message || '';
   // A linked gift can be offered for gift rows or usernames as payment.
@@ -74,7 +100,8 @@ function matchMessage(message, options = {}) {
   const exchange = exchangeTargets.test(text);
   const offeredGoods = exchange ? text.replace(exchangeTargets, '') : text;
   const pricedGifts = hasPricedGiftsWithUsernameSale(text);
-  if (Array.from(text).length > MAX_MESSAGE_LENGTH || isMassAdvertisement(text)
+  const multiGiftSale = text.length <= 500 && hasMultipleGiftTerms(text);
+  if ((Array.from(text).length > MAX_MESSAGE_LENGTH && !multiGiftSale) || isMassAdvertisement(text)
     || buyingPattern.test(text) || (unrelatedGoods.test(offeredGoods) && !pricedGifts) || unrelatedOffer.test(text)) return null;
   const links = extractGiftLinks(message);
   const sale = salePattern.test(text);
@@ -88,7 +115,7 @@ function matchMessage(message, options = {}) {
   const folderExchange = links.some(url => /\/c\/\d+$/.test(url)) && /(?<!\p{L})обменяю(?!\p{L})/iu.test(text);
   const caption = stripGiftLinks(text);
   const priceWithTerms = links.some(url => /^https:\/\/t\.me\/nft\//i.test(url)) && pricedGiftCaption.test(caption.replace(/\\(?=\r?\n)/g, ''));
-  const linkedSale = links.length > 0 && (pricedGifts || sale || offers || buyerInvite || exchange || quickSale || folderExchange || collectingGiftOffers || priceWithTerms);
+  const linkedSale = links.length > 0 && (pricedGifts || sale || offers || buyerInvite || exchange || quickSale || folderExchange || collectingGiftOffers || priceWithTerms || multiGiftSale);
   const bareLink = links.length > 0 && isBareGiftLink(message);
   const currencyCaption = bareLink && (caption.match(paymentCurrencyPattern) !== null || /[₽$€]/u.test(caption));
   const mode = options.mode || 'mixed';

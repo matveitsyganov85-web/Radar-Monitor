@@ -305,3 +305,14 @@ test('priced gift caption with floor and marketplace terms qualifies', () => {
   assert.equal(matchMessage({ message: 'Куплю ' + text }), null);
   assert.equal(matchMessage({ message: text + '\nПродаю аккаунты' }), null);
 });
+
+test('multiple priced gifts and offers per gift pass even just above the general length limit', () => {
+  const text = 'https://t.me/nft/FinePen-29273\n14 тон, 13.7 если звезды ваши\n\nhttps://t.me/nft/UFCStrike-39767\n30 тон, без торга, бч/выведу в тг вам\n\nhttps://t.me/nft/SpringBasket-86701\nhttps://t.me/nft/IonicDryer-5305\nпредлог за каждый';
+  assert.ok(text.length > MAX_MESSAGE_LENGTH);
+  for (const mode of ['mixed', 'sale', 'links']) assert.equal(matchMessage({ message: text }, { mode }).links.length, 4);
+  const markdown = text.replace(/https:\/\/t\.me\/nft\/[a-z0-9]+-\d+/gi, url => '[**' + url + '**](' + url + ')').split('\n').map(line => line && '**' + line + '**').join('\\\n');
+  assert.equal(matchMessage({ message: markdown }).links.length, 4);
+  assert.ok(matchSavedResult({ text }));
+  assert.equal(matchMessage({ message: text + '\nКуплю подарки' }), null);
+  assert.equal(matchMessage({ message: text + '\nРеклама услуг' }), null);
+});
