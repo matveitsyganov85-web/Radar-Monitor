@@ -1,5 +1,5 @@
 'use strict';
-const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks } = require('./filter');
+const { matchMessage, messageLink, extractGiftLinks, stripGiftLinks, hasProfileSale } = require('./filter');
 const { createHash } = require('node:crypto');
 const deletionKey = item => createHash('sha256').update(exactMessageKey(item)).digest('hex');
 const literalDeletionKey = item => createHash('sha256').update('literal:' + exactMessageKey(item, true)).digest('hex');
@@ -7,16 +7,20 @@ const normalizedDeletionKey = item => createHash('sha256').update('normalized:' 
 const normalizedLiteralDeletionKey = item => createHash('sha256').update('normalized-literal:' + normalizedMessageKey(item, true)).digest('hex');
 
 function normalizedMessageKey(item, literal = false) {
-  const [body, urls] = JSON.parse(exactMessageKey(item, literal));
+  const [body, urls, ...scope] = JSON.parse(exactMessageKey(item, literal));
   return JSON.stringify([body.normalize('NFC').replace(/[\u200b\u2060\ufeff\ufe0e\ufe0f]/gu, '')
-    .replace(/\s+/gu, ' ').trim().toLowerCase(), urls]);
+    .replace(/\s+/gu, ' ').trim().toLowerCase(), urls, ...scope]);
 }
 
 function exactMessageKey(item, literal = false) {
   const text = item.text ?? item.message ?? '';
   const entities = item.linkEntities || item.entities || [];
   const urls = [...new Set([...extractGiftLinks({ message: text, entities }), ...(item.links || [])].map(url => url.toLowerCase()))].sort();
-  if (literal) return JSON.stringify([text, urls]);
+  // A profile-only sale refers to gifts owned by the sender. Concrete gift
+  // links already identify the goods and must remain deduplicated globally.
+  const scope = !urls.length && hasProfileSale(text) && item.senderId != null
+    ? [String(item.senderId)] : [];
+  if (literal) return JSON.stringify([text, urls, ...scope]);
   let body = text;
   for (const entity of entities.filter(entity => entity.url && Number.isInteger(entity.offset) && Number.isInteger(entity.length)
     && extractGiftLinks({ entities: [entity] }).length).sort((a, b) => b.offset - a.offset)) {
@@ -30,7 +34,7 @@ function exactMessageKey(item, literal = false) {
     return line.trim().toLowerCase() !== 'курс' && !/^[\s\p{P}\p{S}]*$/u.test(line);
   }).join('\n').trim();
   if (urls.length && /^(?:продам(?:\s+(?:нфт|nft|подарки?|гифты?))?|прода[её]тся|продаю(?:\s+(?:нфт|nft|подарки?|гифты?))?)[.!\s]*$/iu.test(body)) body = '';
-  return JSON.stringify([body, urls]);
+  return JSON.stringify([body, urls, ...scope]);
 }
 
 class SearchEngine {
@@ -60,6 +64,7 @@ class SearchEngine {
     this.textKeys.add(textKey);
     this.literalKeys.add(literalKey);
     const result = { key, id: message.id, chatId: chat.id, chat: chat.title,
+      senderId: message.senderId == null ? null : String(message.senderId),
       date: Number(message.date) * 1000, text: message.message || '', url: messageLink(chat, message.id),
       linkEntities: (message.entities || []).filter(entity => entity.url).map(entity => ({ url: entity.url, offset: entity.offset, length: entity.length })), ...match };
     let lo = 0, hi = this.results.length;

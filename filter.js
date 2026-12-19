@@ -10,7 +10,7 @@ const unrelatedOffer = /(?<!\p{L})(?:продам|продаю|продаем|п
 const paymentCurrencyPattern = /(?<!\p{L})(?:тон(?:н|ы|а|ах)?|ton|gram|грам(?:м)?|руб(?:ли|лях|лей|ля)?|rub|usdt|юсдт|usd)(?!\p{L})/giu;
 
 function hasProfileSale(text) {
-  return salePattern.test(text) && /(?:подар\p{L}*|гифт\p{L}*|gifts?).{0,70}(?:с|из)\s+(?:(?:моего|своего)\s+)?профил[яь]/iu.test(text);
+  return salePattern.test(text) && /(?<!\p{L})(?:подар\p{L}*|гифт\p{L}*|нфт|nfts?|gifts?)(?!\p{L})[\s\S]{0,70}(?<!\p{L})(?:(?:с|из)\s+(?:(?:моего|своего)\s+)?профил[яь]|в\s+(?:(?:моём|моем|своём|своем)\s+)?профиле)(?!\p{L})/iu.test(text);
 }
 
 function stripGiftLinks(text) { return text.replace(giftPattern, ''); }
@@ -135,4 +135,4 @@ function messageLink(chat, messageId) {
   return null;
 }
 
-module.exports = { extractGiftLinks, stripGiftLinks, matchMessage, messageLink, isMassAdvertisement, matchSavedResult, MAX_MESSAGE_LENGTH };
+module.exports = { extractGiftLinks, stripGiftLinks, matchMessage, messageLink, isMassAdvertisement, matchSavedResult, hasProfileSale, MAX_MESSAGE_LENGTH };

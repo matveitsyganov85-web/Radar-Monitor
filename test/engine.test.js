@@ -133,6 +133,31 @@ test('identical text with different hidden gift links keeps both gifts', () => {
   assert.equal(engine.results.length, 2);
 });
 
+test('profile sales distinguish authors and preserve author-specific deletion after restart', () => {
+  let deleted = [];
+  const engine = new SearchEngine({}, [chat], () => {}, { saveDeleted: values => { deleted = values; } });
+  const job = { cancelled: false, found: 0 };
+  const text = 'продам нфт в профиле';
+  const add = (target, id, senderId, source = chat, message = text) =>
+    target.add({ id, date: 150, message, senderId }, source, options, job);
+  add(engine, 1, 123n);
+  add(engine, 2, 456n);
+  add(engine, 3, 123n, { ...chat, id: '-100456' });
+  assert.equal(engine.results.length, 2);
+  assert.deepEqual(engine.results.map(row => row.senderId), ['123', '456']);
+  const saved = JSON.parse(JSON.stringify(engine.results));
+  engine.remove(saved[0].key);
+  const restarted = new SearchEngine({}, [chat], () => {}, { deleted });
+  restarted.restoreResults(saved);
+  add(restarted, 4, 123n);
+  add(restarted, 5, 789n);
+  assert.deepEqual(restarted.results.map(row => row.senderId), ['456', '789']);
+  const linked = text + ' https://t.me/nft/BigYear-26697';
+  add(restarted, 6, 123n, chat, linked);
+  add(restarted, 7, 456n, chat, linked);
+  assert.equal(restarted.results.length, 3);
+});
+
 test('reported JellyBunny duplicate ignores bot link formatting and redundant gift URL entities', () => {
   const engine = new SearchEngine({}, [chat], () => {});
   const job = { cancelled: false, found: 0 };

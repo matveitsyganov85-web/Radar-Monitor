@@ -7,7 +7,7 @@ test('links: plain, hidden, mixed case and deduplication', () => {
     entities: [{ url: 'https://t.me/nft/MirageLamp-17417' }] }), ['https://t.me/nft/bigyear-26697', 'https://t.me/nft/MirageLamp-17417']);
 });
 test('sale announcements without links, including user wording', () => {
-  for (const text of ['Продам NFT подарки с профиля', 'Продаю подарки из своего профиля', 'продам гифты с профиля']) {
+  for (const text of ['Продам NFT подарки с профиля', 'Продаю подарки из своего профиля', 'продам гифты с профиля', 'продам нфт в профиле']) {
     assert.ok(matchMessage({ message: text }, { mode: 'sale' }), text);
   }
   assert.equal(matchMessage({ message: 'Продам ноутбук' }, { mode: 'sale' }), null);
