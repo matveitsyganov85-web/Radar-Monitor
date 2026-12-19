@@ -7,6 +7,7 @@ const { createLoginUi } = require('./login-ui');
 const { observeCodeRequests } = require('./auth-diagnostics');
 const { selectPhoneOrQr, createQrImage } = require('./qr-login');
 const { matchSavedResult } = require('./filter');
+const { giftPreview } = require('./gift-preview');
 const { collectCredentials, validConfig, describeError } = require('./credentials');
 const { SearchEngine } = require('./engine');
 const { allowedHost, allowedOrigin, authorized } = require('./access');
@@ -156,7 +157,7 @@ async function main() {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https://*.telesco.pe; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     if (!allowedHost(req.headers.host, port, remote)) return send(res, 403, { error: 'Этот адрес доступа не разрешён.' });
     if (!allowedOrigin(req.headers.origin, req.headers.host, port, remote)) return send(res, 403, { error: 'Чужой источник запроса.' });
     if (remote && !authorized(req.headers.authorization, remotePassword)) {
@@ -167,6 +168,9 @@ async function main() {
     try {
       if (url.pathname.startsWith('/api/')) {
         if (req.headers['x-radar-token'] !== token) return send(res, 403, { error: 'Обнови страницу приложения.' });
+        if (req.method === 'GET' && url.pathname === '/api/gift-preview') {
+          return send(res, 200, await giftPreview(url.searchParams.get('slug') || ''));
+        }
         if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, {
           job: engine.state(), demo, connected: !!client.connected,
           chats: chats.map(({ entity, ...chat }) => chat), count: engine.results.length

@@ -52,6 +52,24 @@ function safeLink(url, label, className) {
   if (!/^https:\/\/t\.me\//.test(url)) return link;
   link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; return link;
 }
+const previewObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    previewObserver.unobserve(entry.target);
+    const link = entry.target;
+    api('gift-preview?slug=' + encodeURIComponent(link.dataset.gift)).then(preview => {
+      if (!preview || !link.isConnected) return;
+      const image = node('img'); image.alt = ''; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', () => image.remove(), { once: true });
+      image.src = preview.image;
+      const details = node('span', undefined, 'gift-preview-details');
+      details.append(node('strong', preview.title || link.textContent));
+      if (preview.description) details.append(node('small', preview.description));
+      link.classList.add('gift-preview');
+      link.replaceChildren(image, details);
+    }).catch(() => {});
+  }
+}, { rootMargin: '200px' });
 function createResultCard(item) {
     const card = node('article', undefined, 'panel result');
     const top = node('div', undefined, 'result-top');
@@ -85,7 +103,10 @@ function createResultCard(item) {
     const gifts = node('div', undefined, 'gift-links');
     for (const url of item.links) {
       const folder = url.match(/^https:\/\/t\.me\/([^/]+)\/c\/(\d+)$/i);
-      gifts.append(safeLink(url, folder ? `Папка подарков · @${folder[1]} · ${folder[2]}` : url.split('/').pop()));
+      const link = safeLink(url, folder ? `Папка подарков · @${folder[1]} · ${folder[2]}` : url.split('/').pop());
+      const gift = url.match(/^https:\/\/t\.me\/nft\/([a-z0-9]+-\d+)$/i);
+      if (gift) { link.dataset.gift = gift[1]; previewObserver.observe(link); }
+      gifts.append(link);
     }
     card.append(gifts);
     if (item.url) card.append(safeLink(item.url, 'Открыть сообщение ↗'));

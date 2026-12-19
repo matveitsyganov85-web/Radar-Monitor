@@ -7,3 +7,4 @@ html{overflow-anchor:none}
 
 
 .result-unread{border-color:#557ce2}.new-result-badge{border:1px solid #4567a0;border-radius:20px;background:#203655;color:#c5d9ff;padding:2px 9px;font-size:11px;line-height:1.5;flex-shrink:0}.new-result-badge:hover{background:#2c4971}
+.gift-links .gift-preview{display:flex;align-items:center;gap:12px;padding:8px;max-width:100%;width:320px;border:1px solid #344155;border-radius:10px}.gift-preview img{width:88px;height:88px;object-fit:contain;border-radius:8px;flex-shrink:0}.gift-preview-details{min-width:0;display:grid;gap:4px}.gift-preview-details strong{font-size:14px}.gift-preview-details small{color:#b8c5d8;white-space:pre-line;font-size:11px}
