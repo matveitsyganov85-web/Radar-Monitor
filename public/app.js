@@ -60,8 +60,11 @@ const previewObserver = new IntersectionObserver(entries => {
     api('gift-preview?slug=' + encodeURIComponent(link.dataset.gift)).then(preview => {
       if (!preview || !link.isConnected) return;
       const image = node('img'); image.alt = ''; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
-      image.addEventListener('error', () => image.remove(), { once: true });
-      image.src = preview.image;
+      image.addEventListener('error', () => {
+        if (image.src !== preview.image) image.src = preview.image;
+        else image.remove();
+      });
+      image.src = preview.fallbackImage || preview.image;
       const details = node('span', undefined, 'gift-preview-details');
       details.append(node('strong', preview.title || link.textContent));
       if (preview.description) details.append(node('small', preview.description));

@@ -29,7 +29,8 @@ async function giftPreview(slug, fetchPage = fetch) {
     try {
       const response = await fetchPage('https://t.me/nft/' + slug, { redirect: 'error', signal: AbortSignal.timeout(8000) });
       if (!response.ok) return null;
-      return parseGiftPreview(await response.text());
+      const preview = parseGiftPreview(await response.text());
+      return preview && { ...preview, fallbackImage: 'https://nft.fragment.com/gift/' + key + '.webp' };
     } catch { return null; }
   })();
   cache.set(key, entry);

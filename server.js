@@ -157,7 +157,7 @@ async function main() {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https://*.telesco.pe; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https://*.telesco.pe https://nft.fragment.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     if (!allowedHost(req.headers.host, port, remote)) return send(res, 403, { error: 'Этот адрес доступа не разрешён.' });
     if (!allowedOrigin(req.headers.origin, req.headers.host, port, remote)) return send(res, 403, { error: 'Чужой источник запроса.' });
     if (remote && !authorized(req.headers.authorization, remotePassword)) {

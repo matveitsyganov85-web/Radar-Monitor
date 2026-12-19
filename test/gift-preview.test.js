@@ -22,4 +22,5 @@ test('preview requests validate slugs and coalesce repeated fetching', async () 
   const values = await Promise.all([giftPreview('BigYear-1', fetchPage), giftPreview('BigYear-1', fetchPage)]);
   assert.equal(calls, 1);
   assert.deepEqual(values[0], values[1]);
+  assert.equal(values[0].fallbackImage, 'https://nft.fragment.com/gift/bigyear-1.webp');
 });
