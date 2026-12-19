@@ -294,3 +294,14 @@ test('collecting offers for NFTs with floor or last offer qualifies without a li
     assert.equal(matchMessage({ message: value }), null, value);
   }
 });
+
+test('priced gift caption with floor and marketplace terms qualifies', () => {
+  const text = 'https://t.me/nft/SwissWatch-144\n163тон,(флор 160)\nТолько мркт';
+  for (const mode of ['mixed', 'sale', 'links']) {
+    assert.ok(matchMessage({ message: text }, { mode }));
+    assert.ok(matchMessage({ message: text.replace('https:', 'https\\:').replace(/\n/g, '\\\n') }, { mode }));
+  }
+  assert.ok(matchSavedResult({ text }));
+  assert.equal(matchMessage({ message: 'Куплю ' + text }), null);
+  assert.equal(matchMessage({ message: text + '\nПродаю аккаунты' }), null);
+});
